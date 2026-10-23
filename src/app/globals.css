@@ -595,3 +595,468 @@ select.login-input option { background: var(--carbon-2); color: var(--offwhite);
 @media (max-width: 480px) {
   .login-row { grid-template-columns: 1fr; gap: 0; }
 }
+
+/* ---------- Backoffice: encabezado de sección + breadcrumb ---------- */
+.bo-page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.bo-page-head h1 { font-size: 1.6rem; }
+
+.bo-breadcrumb {
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: var(--suave-claro);
+  margin: 0;
+}
+.bo-breadcrumb a { color: var(--suave-claro); text-decoration: none; }
+.bo-breadcrumb a:hover { color: var(--carbon); text-decoration: underline; text-underline-offset: 4px; }
+.bo-breadcrumb strong { color: var(--carbon); font-weight: 800; }
+
+/* ---------- Backoffice: formulario (nuevo torneo) ---------- */
+.bo-form { max-width: 480px; display: flex; flex-direction: column; gap: 1.4rem; }
+.bo-field { display: block; }
+.bo-field label {
+  display: block;
+  font-size: .85rem;
+  font-weight: 700;
+  margin-bottom: .5rem;
+  color: var(--carbon);
+}
+.bo-input {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 1rem;
+  border: 1.5px solid var(--gris);
+  border-radius: 10px;
+  font: 500 .95rem "Montserrat", sans-serif;
+  color: var(--carbon);
+  background: var(--blanco);
+  transition: border-color .15s;
+}
+.bo-input::placeholder { color: var(--suave-claro); }
+.bo-input:focus-visible { outline: none; border-color: var(--carbon); }
+select.bo-input {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 7.5l5 5 5-5' fill='none' stroke='%23565C63' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right .9rem center;
+  padding-right: 2.5rem;
+}
+
+.bo-segmented {
+  display: flex;
+  border: 1.5px solid var(--gris);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.bo-segmented button {
+  flex: 1;
+  min-height: 46px;
+  padding: 0 1rem;
+  background: var(--blanco);
+  border: 0;
+  font: 700 .88rem "Montserrat", sans-serif;
+  color: var(--suave-claro);
+  cursor: pointer;
+  transition: background-color .15s, color .15s;
+}
+.bo-segmented button + button { border-left: 1.5px solid var(--gris); }
+.bo-segmented button[aria-pressed="true"] { background: var(--lima); color: var(--carbon); }
+
+.bo-form-actions { display: flex; flex-direction: column; gap: .75rem; margin-top: .5rem; }
+
+.btn-outline-dark {
+  background: var(--blanco);
+  color: var(--carbon);
+  border: 1.5px solid var(--carbon);
+}
+.btn-outline-dark:hover { background: var(--offwhite); }
+
+/* ---------- Backoffice: listado de torneos (tabs + buscador) ---------- */
+.bo-filter-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.bo-tabs { display: flex; gap: .5rem; flex-wrap: wrap; }
+.bo-tabs button {
+  min-height: 38px;
+  padding: 0 1.1rem;
+  border-radius: 999px;
+  border: 1.5px solid var(--gris);
+  background: var(--blanco);
+  font: 700 .8rem "Montserrat", sans-serif;
+  color: var(--suave-claro);
+  cursor: pointer;
+  transition: background-color .15s, color .15s, border-color .15s;
+}
+.bo-tabs button:hover { border-color: var(--carbon); color: var(--carbon); }
+.bo-tabs button[aria-pressed="true"] { background: var(--carbon); border-color: var(--carbon); color: var(--lima); }
+
+.bo-search { position: relative; flex: 1; min-width: 200px; max-width: 320px; }
+.bo-search svg {
+  position: absolute;
+  left: .9rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 16px;
+  height: 16px;
+  stroke: var(--suave-claro);
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+.bo-search input {
+  width: 100%;
+  min-height: 42px;
+  padding: 0 1rem 0 2.6rem;
+  border: 1.5px solid var(--gris);
+  border-radius: 999px;
+  font: 500 .88rem "Montserrat", sans-serif;
+  background: var(--blanco);
+  color: var(--carbon);
+}
+.bo-search input::placeholder { color: var(--suave-claro); }
+.bo-search input:focus-visible { outline: none; border-color: var(--carbon); }
+
+.bo-pill-dark { background: var(--carbon); border-color: var(--carbon); color: var(--offwhite); }
+
+.bo-table-empty { text-align: center; color: var(--suave-claro); padding: 2rem .5rem; }
+
+@media (max-width: 560px) {
+  .bo-filter-row { align-items: stretch; }
+  .bo-search { max-width: none; }
+}
+
+/* ---------- Backoffice: filas de tabla clickeables ---------- */
+.bo-row-clickable { cursor: pointer; transition: background-color .12s; }
+.bo-row-clickable:hover { background: var(--offwhite); }
+.bo-row-clickable:focus-visible { outline: 2px solid var(--carbon); outline-offset: -2px; }
+
+.bo-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.1rem;
+}
+.bo-card-head h2 { margin-bottom: 0; }
+
+.bo-empty-note { margin: 0; color: var(--suave-claro); font-size: .92rem; }
+
+.btn-danger { background: #E0453A; color: var(--blanco); }
+.btn-danger:hover { background: #c83b31; }
+
+.bo-danger-zone { border-color: rgba(224, 69, 58, .4); }
+.bo-danger-zone h2 { color: #c83b31; }
+.bo-danger-zone p { color: var(--suave-claro); font-size: .9rem; margin-bottom: 1.1rem; }
+
+/* ---------- Torneo: detalle (título + dock flotante + modal de equipo) ---------- */
+.torneo-head {
+  display: flex;
+  align-items: center;
+  gap: .85rem;
+  flex-wrap: wrap;
+  margin-bottom: .25rem;
+}
+.torneo-head h1 { font-size: 1.6rem; }
+
+.torneo-detalle-content { padding-bottom: 7rem; }
+
+.torneo-dock {
+  position: fixed;
+  left: 50%;
+  bottom: 1.25rem;
+  transform: translateX(-50%);
+  z-index: 40;
+  display: flex;
+  gap: .35rem;
+  max-width: calc(100% - 2rem);
+  overflow-x: auto;
+  background: var(--carbon);
+  border: 1px solid var(--borde-oscuro);
+  border-radius: 999px;
+  padding: .45rem;
+  box-shadow: 0 18px 38px rgba(0,0,0,.35);
+  scrollbar-width: none;
+}
+.torneo-dock::-webkit-scrollbar { display: none; }
+.torneo-dock-btn {
+  flex: none;
+  white-space: nowrap;
+  min-height: 42px;
+  padding: 0 1.1rem;
+  border-radius: 999px;
+  border: 0;
+  background: transparent;
+  font: 700 .82rem "Montserrat", sans-serif;
+  color: var(--suave-oscuro);
+  cursor: pointer;
+  transition: background-color .15s, color .15s;
+}
+.torneo-dock-btn:hover { color: var(--offwhite); }
+.torneo-dock-btn[aria-pressed="true"] { background: var(--lima); color: var(--carbon); }
+
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(15, 17, 19, .55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+}
+.modal-card {
+  position: relative;
+  width: 100%;
+  max-width: 420px;
+  max-height: calc(100dvh - 3rem);
+  overflow-y: auto;
+  background: var(--blanco);
+  border-radius: 20px;
+  padding: 1.75rem;
+  box-shadow: 0 30px 60px rgba(0,0,0,.4);
+}
+.modal-card h3 { font-size: 1.3rem; margin-bottom: 1.1rem; padding-right: 2rem; }
+.modal-card h4 { font-size: .9rem; margin-bottom: .6rem; }
+.modal-close {
+  position: absolute;
+  top: 1.1rem;
+  right: 1.1rem;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  background: var(--offwhite);
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.modal-close svg { width: 16px; height: 16px; stroke: var(--carbon); fill: none; stroke-width: 2.2; stroke-linecap: round; }
+.modal-close:hover { background: var(--gris); }
+
+.modal-stats { display: flex; gap: 1.5rem; margin-bottom: 1.5rem; }
+.modal-stat { display: flex; flex-direction: column; gap: .2rem; }
+.modal-stat-number { font-size: 1.8rem; font-weight: 800; color: var(--carbon); line-height: 1; }
+.modal-stat-label { font-size: .78rem; color: var(--suave-claro); font-weight: 500; }
+
+.modal-player-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .5rem; }
+.modal-player-list li {
+  padding: .6rem .85rem;
+  background: var(--offwhite);
+  border-radius: 10px;
+  font-size: .9rem;
+  font-weight: 600;
+}
+
+@media (max-width: 480px) {
+  .torneo-dock { gap: .2rem; padding: .35rem; }
+  .torneo-dock-btn { padding: 0 .85rem; font-size: .76rem; }
+}
+
+/* ---------- Equipos: escudo (miniatura en tabla y modal) ---------- */
+.bo-team-cell { display: flex; align-items: center; gap: .65rem; }
+
+.bo-team-crest {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  object-fit: cover;
+  flex: none;
+}
+.bo-team-crest.bo-team-crest-placeholder {
+  display: grid;
+  place-items: center;
+  background: var(--offwhite);
+  border: 1px solid var(--gris);
+  color: var(--suave-claro);
+}
+.bo-team-crest.bo-team-crest-placeholder svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linejoin: round; }
+
+.modal-team-head { display: flex; align-items: center; gap: .9rem; margin-bottom: 1.4rem; padding-right: 2rem; }
+.modal-team-head h3 { margin-bottom: 0; padding-right: 0; }
+.modal-team-crest {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  object-fit: cover;
+  flex: none;
+}
+.modal-team-crest.bo-team-crest-placeholder svg { width: 26px; height: 26px; }
+
+/* ---------- Modal de formulario (nuevo equipo) ---------- */
+.modal-card.modal-form { max-width: 480px; }
+
+.escudo-uploader { display: flex; align-items: center; gap: 1.1rem; }
+.escudo-uploader-actions { display: flex; flex-direction: column; align-items: flex-start; gap: .5rem; }
+.escudo-upload-btn { cursor: pointer; }
+
+.btn-text-danger {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: #c83b31;
+  font: 700 .8rem "Montserrat", sans-serif;
+  cursor: pointer;
+  text-align: left;
+}
+.btn-text-danger:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.jugador-search.bo-search { max-width: none; width: 100%; margin-bottom: .6rem; }
+
+.jugador-chip-list {
+  list-style: none;
+  margin: 0 0 .75rem;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+.jugador-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  background: var(--carbon);
+  color: var(--lima);
+  border-radius: 999px;
+  padding: .35rem .4rem .35rem .9rem;
+  font: 700 .8rem "Montserrat", sans-serif;
+}
+.jugador-chip button {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: rgba(247,247,245,.14);
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  font-size: .95rem;
+  line-height: 1;
+}
+.jugador-chip button:hover { background: rgba(247,247,245,.3); }
+
+.jugador-resultados {
+  max-height: 190px;
+  overflow-y: auto;
+  border: 1.5px solid var(--gris);
+  border-radius: 12px;
+}
+.jugador-resultado-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  padding: .65rem .9rem;
+  background: var(--blanco);
+  border: 0;
+  border-bottom: 1px solid var(--gris);
+  font: 600 .88rem "Montserrat", sans-serif;
+  color: var(--carbon);
+  cursor: pointer;
+  text-align: left;
+}
+.jugador-resultados .jugador-resultado-row:last-child { border-bottom: 0; }
+.jugador-resultado-row:hover { background: var(--offwhite); }
+.jugador-add-ic { color: var(--suave-claro); font-weight: 800; flex: none; }
+.jugador-resultados .bo-empty-note { padding: .9rem; }
+
+/* ---------- Equipos: grupo de botones (Editar / Ver equipo) ---------- */
+.bo-table-action-group { display: inline-flex; gap: .5rem; }
+
+/* ---------- Fixture ---------- */
+.fixture-content { max-width: 640px; margin: 0 auto; }
+
+.fixture-fecha { margin-bottom: 1.75rem; }
+.fixture-fecha:last-child { margin-bottom: 0; }
+
+.fixture-fecha-head {
+  background: var(--lima);
+  color: var(--carbon);
+  text-align: center;
+  font: 800 .85rem "Montserrat", sans-serif;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  padding: .55rem 1rem;
+  border-radius: 10px;
+  margin-bottom: .85rem;
+}
+
+.fixture-partidos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .85rem; }
+
+.fixture-partido {
+  background: var(--offwhite);
+  border: 1px solid var(--gris);
+  border-radius: 14px;
+  padding: .9rem 1rem;
+}
+
+.fixture-partido-row {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+}
+
+.fixture-equipo {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  font: 700 .85rem "Montserrat", sans-serif;
+  color: var(--carbon);
+}
+.fixture-equipo span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fixture-equipo-visitante { justify-content: flex-end; text-align: right; }
+
+.fixture-centro {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 64px;
+  gap: .1rem;
+}
+.fixture-resultado { font: 800 1.1rem "Montserrat", sans-serif; color: var(--carbon); }
+.fixture-fecha-hora { font: 700 .72rem "Montserrat", sans-serif; color: var(--suave-claro); }
+.fixture-hora { font: 700 .78rem "Montserrat", sans-serif; color: var(--carbon); }
+
+.fixture-estado { display: flex; justify-content: center; margin-top: .65rem; }
+.fixture-cierre-pill {
+  font: 700 .72rem "Montserrat", sans-serif;
+  color: var(--carbon);
+  border: 1.5px solid var(--gris);
+  border-radius: 999px;
+  padding: .25rem .8rem;
+  background: var(--blanco);
+}
+
+.fixture-goleadores { margin-top: .75rem; padding-top: .75rem; border-top: 1px dashed var(--gris); }
+.fixture-goleadores h5 {
+  margin: 0 0 .4rem;
+  font: 800 .72rem "Montserrat", sans-serif;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: var(--suave-claro);
+}
+.fixture-goleadores ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .25rem; }
+.fixture-goleadores li { font: 600 .82rem "Montserrat", sans-serif; color: var(--carbon); }
+.fixture-goleador-equipo { color: var(--suave-claro); font-weight: 600; }
+
+@media (max-width: 480px) {
+  .fixture-equipo span { max-width: 92px; }
+  .fixture-partido { padding: .8rem .7rem; }
+  .fixture-partido-row { gap: .45rem; }
+}

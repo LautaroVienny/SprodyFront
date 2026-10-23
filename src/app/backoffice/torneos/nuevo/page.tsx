@@ -1,0 +1,139 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import BackofficeHeader from "@/components/BackofficeHeader";
+
+type Visibilidad = "publico" | "privado";
+
+export default function NuevoTorneoPage() {
+  const router = useRouter();
+
+  const [nombre, setNombre] = useState("");
+  const [deporte, setDeporte] = useState("Fútbol");
+  const [visibilidad, setVisibilidad] = useState<Visibilidad>("publico");
+  const [puntuacion, setPuntuacion] = useState("Clásica");
+  const [cierre, setCierre] = useState("30 min antes del arranque");
+  const [premios, setPremios] = useState("Solo al primero");
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    // TODO: conectar con el backend real de creación de torneos. Por ahora
+    // vuelve directo al listado para poder ver el flujo completo.
+    router.push("/backoffice/torneos");
+  }
+
+  return (
+    <div className="bo-page">
+      <BackofficeHeader />
+
+      <main className="bo-content wrap">
+        <p className="bo-breadcrumb">
+          <Link href="/backoffice/torneos">Torneos</Link> / <strong>Nuevo torneo</strong>
+        </p>
+
+        <form className="bo-form" onSubmit={handleSubmit}>
+          <div className="bo-field">
+            <label htmlFor="t-nombre">Nombre del torneo</label>
+            <input
+              id="t-nombre"
+              className="bo-input"
+              type="text"
+              value={nombre}
+              onChange={(e) => setNombre(e.target.value)}
+              placeholder="Ej: Torneo Clausura 2026"
+              required
+            />
+          </div>
+
+          <div className="bo-field">
+            <label htmlFor="t-deporte">Deporte</label>
+            <select
+              id="t-deporte"
+              className="bo-input"
+              value={deporte}
+              onChange={(e) => setDeporte(e.target.value)}
+            >
+              <option>Fútbol</option>
+              <option>Básquet</option>
+              <option>Tenis</option>
+              <option>Pádel</option>
+            </select>
+          </div>
+
+          <div className="bo-field">
+            <label>Visibilidad</label>
+            <div className="bo-segmented" role="group" aria-label="Visibilidad del torneo">
+              <button
+                type="button"
+                aria-pressed={visibilidad === "publico"}
+                onClick={() => setVisibilidad("publico")}
+              >
+                Público
+              </button>
+              <button
+                type="button"
+                aria-pressed={visibilidad === "privado"}
+                onClick={() => setVisibilidad("privado")}
+              >
+                Privado
+              </button>
+            </div>
+          </div>
+
+          <div className="bo-field">
+            <label htmlFor="t-puntuacion">Tipo de puntuación</label>
+            <select
+              id="t-puntuacion"
+              className="bo-input"
+              value={puntuacion}
+              onChange={(e) => setPuntuacion(e.target.value)}
+            >
+              <option>Clásica</option>
+              <option>Exacta (bonus por marcador justo)</option>
+              <option>Por fase (grupos + eliminación)</option>
+            </select>
+          </div>
+
+          <div className="bo-field">
+            <label htmlFor="t-cierre">Cierre de pronósticos</label>
+            <select
+              id="t-cierre"
+              className="bo-input"
+              value={cierre}
+              onChange={(e) => setCierre(e.target.value)}
+            >
+              <option>30 min antes del arranque</option>
+              <option>1 hora antes del arranque</option>
+              <option>Al arrancar el partido</option>
+            </select>
+          </div>
+
+          <div className="bo-field">
+            <label htmlFor="t-premios">Premios</label>
+            <select
+              id="t-premios"
+              className="bo-input"
+              value={premios}
+              onChange={(e) => setPremios(e.target.value)}
+            >
+              <option>Solo al primero</option>
+              <option>Primero y segundo</option>
+              <option>Primero, segundo y tercero</option>
+            </select>
+          </div>
+
+          <div className="bo-form-actions">
+            <button type="submit" className="btn btn-dark btn-block">
+              Crear torneo
+            </button>
+            <Link href="/backoffice" className="btn btn-outline-dark btn-block">
+              Volver al inicio
+            </Link>
+          </div>
+        </form>
+      </main>
+    </div>
+  );
+}
