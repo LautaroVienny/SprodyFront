@@ -68,7 +68,6 @@ export default function BackofficeDashboardPage() {
                   <th>Torneo</th>
                   <th>Partido</th>
                   <th>Fecha</th>
-                  <th aria-hidden="true"></th>
                 </tr>
               </thead>
               <tbody>
@@ -77,11 +76,6 @@ export default function BackofficeDashboardPage() {
                     <td>{p.torneo}</td>
                     <td>{p.partido}</td>
                     <td>{p.fecha}</td>
-                    <td className="bo-table-action">
-                      <Link href="/backoffice/torneos" className="btn btn-dark btn-sm">
-                        Cargar resultado
-                      </Link>
-                    </td>
                   </tr>
                 ))}
               </tbody>

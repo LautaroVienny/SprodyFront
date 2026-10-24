@@ -1,26 +1,78 @@
-
 "use client";
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { getTorneo, type EstadoTorneo, type Equipo } from "@/data/torneos";
+import { getTorneo, type EstadoTorneo, type Equipo, type Fecha, type Goleador, type PartidoFixture } from "@/data/torneos";
 import { buscarJugadores, JUGADORES, type Jugador } from "@/data/jugadores";
-import TorneoResultados from "@/components/TorneoResultados";
+import { SUPERVISORES, type Supervisor } from "@/data/supervisores";
+import { TrashIcon } from "@/components/BackofficeIcons";
+
+const DIAS_SEMANA = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+
+function formatearFechaHora(valorDatetimeLocal: string) {
+  const fecha = new Date(valorDatetimeLocal);
+  const dia = String(fecha.getDate()).padStart(2, "0");
+  const mes = String(fecha.getMonth() + 1).padStart(2, "0");
+  const horaStr = `${String(fecha.getHours()).padStart(2, "0")}:${String(fecha.getMinutes()).padStart(2, "0")}`;
+
+  // El cierre de pronósticos es 30 minutos antes del partido.
+  const cierreFecha = new Date(fecha.getTime() - 30 * 60000);
+  const cierreHora = `${String(cierreFecha.getHours()).padStart(2, "0")}:${String(cierreFecha.getMinutes()).padStart(2, "0")}`;
+  const cierreDia = DIAS_SEMANA[cierreFecha.getDay()];
+
+  return {
+    fecha: `${dia}/${mes}`,
+    hora: `${horaStr} Hs`,
+    cierre: `Cierra ${cierreDia} ${cierreHora}`,
+  };
+}
+
+type BorradorResultado = {
+  golesLocal: string;
+  golesVisitante: string;
+  golesAsignadosLocal: string[];
+  golesAsignadosVisitante: string[];
+  mostrandoGoleadores: boolean;
+  editando: boolean;
+};
+
+function borradorInicial(p: PartidoFixture): BorradorResultado {
+  return {
+    golesLocal: p.jugado ? String(p.golesLocal ?? 0) : "",
+    golesVisitante: p.jugado ? String(p.golesVisitante ?? 0) : "",
+    golesAsignadosLocal: (p.goleadores ?? []).filter((g) => g.equipoId === p.equipoLocalId).map((g) => g.jugador),
+    golesAsignadosVisitante: (p.goleadores ?? [])
+      .filter((g) => g.equipoId === p.equipoVisitanteId)
+      .map((g) => g.jugador),
+    mostrandoGoleadores: false,
+    editando: false,
+  };
+}
+
+function agruparGoleadores(goleadores: Goleador[], equipoId: string): [string, number][] {
+  const delEquipo = goleadores.filter((g) => g.equipoId === equipoId);
+  const conteo = new Map<string, number>();
+  delEquipo.forEach((g) => conteo.set(g.jugador, (conteo.get(g.jugador) ?? 0) + 1));
+  return Array.from(conteo.entries());
+}
 
 const TABS = [
   "Resumen",
   "Equipos",
   "Fixture",
   "Resultados",
+  "Tabla de posiciones",
   "Participantes",
   "Supervisores",
-  "Posiciones",
+  "Ranking de predicciones",
 ] as const;
 
 type TabId = (typeof TABS)[number];
 
 function slugTab(t: TabId) {
+  if (t === "Tabla de posiciones") return "tabla-posiciones";
+  if (t === "Ranking de predicciones") return "ranking-predicciones";
   return t.toLowerCase();
 }
 
@@ -33,6 +85,31 @@ function pillClase(estado: EstadoTorneo) {
   if (estado === "Finalizado") return "bo-pill bo-pill-dark";
   return "bo-pill";
 }
+
+function StarAwardIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true" fill="currentColor">
+      <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
+    </svg>
+  );
+}
+
+type UsuarioPrediccion = {
+  id: string;
+  nombre: string;
+  puntos: number;
+};
+
+const PREDICCIONES_MOCK: UsuarioPrediccion[] = [
+  { id: "u1", nombre: "Lautaro Martinez", puntos: 50 },
+  { id: "u2", nombre: "Jorge Campos", puntos: 43 },
+  { id: "u3", nombre: "Juan Ramirez", puntos: 37 },
+  { id: "u4", nombre: "Mateo Fernández", puntos: 31 },
+  { id: "u5", nombre: "Franco Díaz", puntos: 28 },
+  { id: "u6", nombre: "Tomás Ríos", puntos: 25 },
+  { id: "u7", nombre: "Lucas Medina", puntos: 22 },
+  { id: "u8", nombre: "Agustín Rolón", puntos: 19 },
+];
 
 function ShieldIcon() {
   return (
@@ -62,7 +139,9 @@ export default function TorneoDetalle({ id }: { id: string }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
-  
+  // El tab activo vive en la URL (?tab=equipos). Así, cuando volvés al listado y
+  // volvés a entrar al torneo (URL "limpia", sin ese parámetro), siempre arranca
+  // en Resumen en vez de quedarse pegado en el último tab que habías dejado abierto.
   const [tab, setTabState] = useState<TabId>(() => tabDesdeParam(searchParams.get("tab")));
 
   function setTab(t: TabId) {
@@ -79,6 +158,137 @@ export default function TorneoDetalle({ id }: { id: string }) {
 
   const [equipoAbierto, setEquipoAbierto] = useState<Equipo | null>(null);
   const [equipos, setEquipos] = useState<Equipo[]>(torneo?.equipos ?? []);
+  const [fixture, setFixture] = useState<Fecha[]>(torneo?.fixture ?? []);
+
+  // Estado de jugadores inscriptos al torneo (participantes)
+  const [participantes, setParticipantes] = useState<string[]>(() => {
+    // Si el torneo tiene jugadores cargados en equipos, los tomamos; si no, una muestra por defecto
+    const todosDeEquipos = (torneo?.equipos ?? []).flatMap((e) => e.jugadores);
+    if (todosDeEquipos.length > 0) {
+      return Array.from(new Set(todosDeEquipos));
+    }
+    return [
+      "Lautaro Vienny",
+      "Juan Gomez",
+      "Matias Gonzalez",
+      "Lucas Medina",
+      "Ezequiel Soto",
+      "Tomas Rios",
+      "Nicolas Paz",
+      "Agustin Rolon",
+      "Franco Diaz",
+    ];
+  });
+  const [busquedaParticipante, setBusquedaParticipante] = useState("");
+
+  const participantesFiltrados = useMemo(() => {
+    const q = busquedaParticipante.trim().toLowerCase();
+    if (!q) return participantes;
+    return participantes.filter((p) => p.toLowerCase().includes(q));
+  }, [busquedaParticipante, participantes]);
+
+  function eliminarParticipante(nombre: string) {
+    const ok = window.confirm(`¿Estás seguro de que querés eliminar a ${nombre} de este torneo?`);
+    if (!ok) return;
+    setParticipantes((prev) => prev.filter((p) => p !== nombre));
+    // También removemos al jugador de cualquier equipo del torneo
+    setEquipos((prev) =>
+      prev.map((eq) => ({
+        ...eq,
+        jugadores: eq.jugadores.filter((j) => j !== nombre),
+      }))
+    );
+  }
+
+  // Tabla de posiciones calculada a partir de los partidos jugados y puntos de los equipos
+  const tablaPosiciones = useMemo(() => {
+    return equipos
+      .map((eq) => {
+        let pj = 0;
+        let gf = 0;
+        let gc = 0;
+
+        fixture.forEach((f) => {
+          f.partidos.forEach((p) => {
+            if (!p.jugado || p.golesLocal === undefined || p.golesVisitante === undefined) return;
+            if (p.equipoLocalId === eq.id) {
+              pj += 1;
+              gf += p.golesLocal;
+              gc += p.golesVisitante;
+            } else if (p.equipoVisitanteId === eq.id) {
+              pj += 1;
+              gf += p.golesVisitante;
+              gc += p.golesLocal;
+            }
+          });
+        });
+
+        const dif = gf - gc;
+        return {
+          id: eq.id,
+          nombre: eq.nombre,
+          escudo: eq.escudo,
+          puntos: eq.puntos,
+          pj,
+          gf,
+          gc,
+          dif,
+        };
+      })
+      .sort((a, b) => b.puntos - a.puntos || b.dif - a.dif || b.gf - a.gf);
+  }, [equipos, fixture]);
+  // Supervisores asignados a este torneo
+  const [todosSupervisores, setTodosSupervisores] = useState<Supervisor[]>(SUPERVISORES);
+  const [modalAsignarSupervisor, setModalAsignarSupervisor] = useState(false);
+  const [supervisorSeleccionadoId, setSupervisorSeleccionadoId] = useState("");
+
+  const supervisoresDelTorneo = useMemo(() => {
+    return todosSupervisores.filter((s) => s.torneosIds.includes(torneo?.id ?? ""));
+  }, [todosSupervisores, torneo?.id]);
+
+  const supervisoresDisponibles = useMemo(() => {
+    return todosSupervisores.filter((s) => !s.torneosIds.includes(torneo?.id ?? ""));
+  }, [todosSupervisores, torneo?.id]);
+
+  function abrirAsignarSupervisor() {
+    setSupervisorSeleccionadoId(supervisoresDisponibles[0]?.id ?? "");
+    setModalAsignarSupervisor(true);
+  }
+
+  function handleAsignarSupervisor(e: React.FormEvent) {
+    e.preventDefault();
+    if (!supervisorSeleccionadoId || !torneo) return;
+    setTodosSupervisores((prev) =>
+      prev.map((s) =>
+        s.id === supervisorSeleccionadoId
+          ? { ...s, torneosIds: [...s.torneosIds, torneo.id] }
+          : s
+      )
+    );
+    setModalAsignarSupervisor(false);
+  }
+
+  function desasignarSupervisor(s: Supervisor) {
+    if (!torneo) return;
+    const ok = window.confirm(
+      `¿Seguro que querés quitar a "${s.nombre}" como supervisor de este torneo?`
+    );
+    if (!ok) return;
+    setTodosSupervisores((prev) =>
+      prev.map((item) =>
+        item.id === s.id
+          ? { ...item, torneosIds: item.torneosIds.filter((tId) => tId !== torneo.id) }
+          : item
+      )
+    );
+  }
+
+  // Ranking de predicciones
+  const [cantidadGanadores, setCantidadGanadores] = useState<1 | 2 | 3>(
+    torneo?.cantidadGanadores ?? 3
+  );
+  const [rankingPredicciones] = useState<UsuarioPrediccion[]>(PREDICCIONES_MOCK);
+  const [perfilUsuarioAbierto, setPerfilUsuarioAbierto] = useState<UsuarioPrediccion | null>(null);
 
   // Modal de "Nuevo equipo" / "Editar equipo" (comparten el mismo formulario).
   const [modoFormulario, setModoFormulario] = useState<"nuevo" | "editar" | null>(null);
@@ -185,6 +395,125 @@ export default function TorneoDetalle({ id }: { id: string }) {
     return equipos.find((e) => e.id === idEquipo);
   }
 
+  // ---------- "Agregar partido" ----------
+  const [modalPartidoAbierto, setModalPartidoAbierto] = useState(false);
+  const [plLocalId, setPlLocalId] = useState("");
+  const [plVisitanteId, setPlVisitanteId] = useState("");
+  const [plFechaNum, setPlFechaNum] = useState("nueva");
+  const [plDatetime, setPlDatetime] = useState("");
+  const [plError, setPlError] = useState<string | null>(null);
+
+  function abrirNuevoPartido() {
+    setPlLocalId("");
+    setPlVisitanteId("");
+    setPlFechaNum(fixture.length > 0 ? String(fixture[0].numero) : "nueva");
+    setPlDatetime("");
+    setPlError(null);
+    setModalPartidoAbierto(true);
+  }
+
+  function cerrarNuevoPartido() {
+    setModalPartidoAbierto(false);
+  }
+
+  function handleCrearPartido(e: React.FormEvent) {
+    e.preventDefault();
+
+    if (!plLocalId || !plVisitanteId) {
+      setPlError("Elegí el equipo local y el visitante.");
+      return;
+    }
+    if (plLocalId === plVisitanteId) {
+      setPlError("El equipo local y el visitante no pueden ser el mismo.");
+      return;
+    }
+    if (!plDatetime) {
+      setPlError("Elegí la fecha y hora del partido.");
+      return;
+    }
+
+    const { fecha, hora, cierre } = formatearFechaHora(plDatetime);
+    const nuevoPartido: PartidoFixture = {
+      id: `partido-${Date.now()}`,
+      equipoLocalId: plLocalId,
+      equipoVisitanteId: plVisitanteId,
+      fecha,
+      hora,
+      cierre,
+      jugado: false,
+    };
+
+    setFixture((prev) => {
+      if (plFechaNum === "nueva") {
+        const siguienteNumero = prev.length > 0 ? Math.max(...prev.map((f) => f.numero)) + 1 : 1;
+        return [...prev, { numero: siguienteNumero, partidos: [nuevoPartido] }];
+      }
+      const numero = Number(plFechaNum);
+      return prev.map((f) => (f.numero === numero ? { ...f, partidos: [...f.partidos, nuevoPartido] } : f));
+    });
+
+    cerrarNuevoPartido();
+  }
+
+  // ---------- Resultados ----------
+  const [borradores, setBorradores] = useState<Record<string, BorradorResultado>>({});
+
+  function getBorrador(p: PartidoFixture): BorradorResultado {
+    return borradores[p.id] ?? borradorInicial(p);
+  }
+
+  function actualizarBorrador(p: PartidoFixture, cambios: Partial<BorradorResultado>) {
+    setBorradores((prev) => ({ ...prev, [p.id]: { ...(prev[p.id] ?? borradorInicial(p)), ...cambios } }));
+  }
+
+  function handleEditarResultado(p: PartidoFixture) {
+    setBorradores((prev) => ({ ...prev, [p.id]: { ...borradorInicial(p), editando: true } }));
+  }
+
+  function handleGuardarClick(p: PartidoFixture) {
+    const b = getBorrador(p);
+    const nLocal = Number(b.golesLocal) || 0;
+    const nVisitante = Number(b.golesVisitante) || 0;
+    if (!b.mostrandoGoleadores && (nLocal > 0 || nVisitante > 0)) {
+      actualizarBorrador(p, { mostrandoGoleadores: true });
+    } else {
+      if (
+        b.golesAsignadosLocal.length !== nLocal ||
+        b.golesAsignadosVisitante.length !== nVisitante
+      ) {
+        return;
+      }
+      confirmarResultado(p);
+    }
+  }
+
+  function confirmarResultado(p: PartidoFixture) {
+    const b = getBorrador(p);
+    const nLocal = Number(b.golesLocal) || 0;
+    const nVisitante = Number(b.golesVisitante) || 0;
+    const goleadores: Goleador[] = [
+      ...b.golesAsignadosLocal.map((jugador) => ({ jugador, equipoId: p.equipoLocalId })),
+      ...b.golesAsignadosVisitante.map((jugador) => ({ jugador, equipoId: p.equipoVisitanteId })),
+    ];
+
+    setFixture((prev) =>
+      prev.map((f) => ({
+        ...f,
+        partidos: f.partidos.map((pp) =>
+          pp.id === p.id
+            ? { ...pp, jugado: true, golesLocal: nLocal, golesVisitante: nVisitante, goleadores }
+            : pp
+        ),
+      }))
+    );
+    // TODO: conectar con el backend real para guardar el resultado.
+    setBorradores((prev) => {
+      const copia = { ...prev };
+      delete copia[p.id];
+      return copia;
+    });
+  }
+
   if (!torneo) {
     return (
       <main className="bo-content wrap">
@@ -211,7 +540,12 @@ export default function TorneoDetalle({ id }: { id: string }) {
           <a
             href="/backoffice/torneos"
             onClick={(e) => {
+              // Navegación completa (no soft-nav) a propósito: el router de Next cachea
+              // esta página al salir y, al volver a entrar, el tab quedaba "pegado" al
+              // último que habías dejado abierto en vez de arrancar en Resumen. Forzar un
+              // page load real evita ese cacheo y garantiza que siempre arranque fresco.
               e.preventDefault();
+              // eslint-disable-next-line @next/next/no-location-assign-relative-destination
               window.location.href = "/backoffice/torneos";
             }}
           >
@@ -250,7 +584,6 @@ export default function TorneoDetalle({ id }: { id: string }) {
                     <tr>
                       <th>Partido</th>
                       <th>Fecha</th>
-                      <th aria-hidden="true"></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -258,16 +591,11 @@ export default function TorneoDetalle({ id }: { id: string }) {
                       <tr key={i}>
                         <td>{p.partido}</td>
                         <td>{p.fecha}</td>
-                        <td className="bo-table-action">
-                          <button type="button" className="btn btn-dark btn-sm">
-                            Cargar resultado
-                          </button>
-                        </td>
                       </tr>
                     ))}
                     {torneo.partidosPendientes.length === 0 && (
                       <tr>
-                        <td colSpan={3} className="bo-table-empty">
+                        <td colSpan={2} className="bo-table-empty">
                           No hay partidos pendientes de cargar.
                         </td>
                       </tr>
@@ -363,13 +691,13 @@ export default function TorneoDetalle({ id }: { id: string }) {
           <section className="bo-card fixture-card">
             <div className="bo-card-head">
               <h2>Fixture</h2>
-              <button type="button" className="btn btn-dark btn-sm">
+              <button type="button" className="btn btn-dark btn-sm" onClick={abrirNuevoPartido}>
                 + Agregar partido
               </button>
             </div>
 
             <div className="fixture-content">
-              {(torneo.fixture ?? []).map((fecha) => (
+              {fixture.map((fecha) => (
                 <div key={fecha.numero} className="fixture-fecha">
                   <div className="fixture-fecha-head">Fecha {fecha.numero}</div>
 
@@ -377,6 +705,10 @@ export default function TorneoDetalle({ id }: { id: string }) {
                     {fecha.partidos.map((p) => {
                       const local = equipoPorId(p.equipoLocalId);
                       const visitante = equipoPorId(p.equipoVisitanteId);
+                      const golesLocalAgrupados = p.goleadores ? agruparGoleadores(p.goleadores, p.equipoLocalId) : [];
+                      const golesVisitanteAgrupados = p.goleadores
+                        ? agruparGoleadores(p.goleadores, p.equipoVisitanteId)
+                        : [];
                       return (
                         <li key={p.id} className="fixture-partido">
                           <div className="fixture-partido-row">
@@ -412,19 +744,24 @@ export default function TorneoDetalle({ id }: { id: string }) {
                             )}
                           </div>
 
-                          {p.jugado && p.goleadores && p.goleadores.length > 0 && (
+                          {p.jugado && (golesLocalAgrupados.length > 0 || golesVisitanteAgrupados.length > 0) && (
                             <div className="fixture-goleadores">
-                              <h5>Goles</h5>
-                              <ul>
-                                {p.goleadores.map((g, i) => (
-                                  <li key={i}>
-                                    ⚽ {g.jugador}{" "}
-                                    <span className="fixture-goleador-equipo">
-                                      ({equipoPorId(g.equipoId)?.nombre ?? ""})
-                                    </span>
-                                  </li>
+                              <div className="fixture-goleadores-col fixture-goleadores-local">
+                                {golesLocalAgrupados.map(([nombreJugador, cantidad]) => (
+                                  <p key={nombreJugador}>
+                                    ⚽ {nombreJugador}
+                                    {cantidad > 1 ? ` ×${cantidad}` : ""}
+                                  </p>
                                 ))}
-                              </ul>
+                              </div>
+                              <div className="fixture-goleadores-col fixture-goleadores-visitante">
+                                {golesVisitanteAgrupados.map(([nombreJugador, cantidad]) => (
+                                  <p key={nombreJugador}>
+                                    {nombreJugador}
+                                    {cantidad > 1 ? ` ×${cantidad}` : ""} ⚽
+                                  </p>
+                                ))}
+                              </div>
                             </div>
                           )}
                         </li>
@@ -434,20 +771,485 @@ export default function TorneoDetalle({ id }: { id: string }) {
                 </div>
               ))}
 
-              {(torneo.fixture ?? []).length === 0 && (
+              {fixture.length === 0 && (
                 <p className="bo-empty-note">Todavía no se cargó el fixture de este torneo.</p>
               )}
             </div>
           </section>
         )}
 
-        {tab === "Resultados" && <TorneoResultados id={id} />}
-        {tab !== "Resumen" && tab !== "Equipos" && tab !== "Fixture" && tab !== "Resultados" && (          
-            <section className="bo-card">
-            <p className="bo-empty-note">
-              Esta sección todavía no está lista. Próximamente vas a poder gestionar{" "}
-              {tab.toLowerCase()} desde acá.
-            </p>
+        {tab === "Resultados" && (
+          <section className="bo-card fixture-card">
+            <div className="bo-card-head">
+              <h2>Resultados</h2>
+            </div>
+
+            <div className="fixture-content">
+              {fixture.map((fecha) => (
+                <div key={fecha.numero} className="fixture-fecha">
+                  <div className="fixture-fecha-head">Fecha {fecha.numero}</div>
+
+                  <ul className="fixture-partidos">
+                    {fecha.partidos.map((p) => {
+                      const local = equipoPorId(p.equipoLocalId);
+                      const visitante = equipoPorId(p.equipoVisitanteId);
+                      const b = getBorrador(p);
+                      const estaEditando = !p.jugado || b.editando;
+                      const nLocal = Number(b.golesLocal) || 0;
+                      const nVisitante = Number(b.golesVisitante) || 0;
+                      const faltaAsignarGoles =
+                        b.mostrandoGoleadores &&
+                        (b.golesAsignadosLocal.length !== nLocal ||
+                          b.golesAsignadosVisitante.length !== nVisitante);
+                      const puedeGuardar =
+                        b.golesLocal !== "" &&
+                        b.golesVisitante !== "" &&
+                        !faltaAsignarGoles;
+                      const textoBoton = b.mostrandoGoleadores || (nLocal === 0 && nVisitante === 0)
+                        ? "Confirmar resultado"
+                        : "Guardar";
+
+                      return (
+                        <li key={p.id} className="resultado-partido">
+                          <div className="resultado-partido-row">
+                            <div className="resultado-equipo resultado-equipo-local">
+                              <Escudo src={local?.escudo} />
+                              <span>{local?.nombre ?? "Equipo"}</span>
+                            </div>
+
+                            <div className="resultado-centro">
+                              {estaEditando ? (
+                                <span className="resultado-marcador-edit">
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    className="resultado-score-input"
+                                    value={b.golesLocal}
+                                    onChange={(e) =>
+                                      actualizarBorrador(p, { golesLocal: e.target.value, mostrandoGoleadores: false })
+                                    }
+                                    aria-label={`Goles de ${local?.nombre ?? "equipo local"}`}
+                                  />
+                                  <span>-</span>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    className="resultado-score-input"
+                                    value={b.golesVisitante}
+                                    onChange={(e) =>
+                                      actualizarBorrador(p, {
+                                        golesVisitante: e.target.value,
+                                        mostrandoGoleadores: false,
+                                      })
+                                    }
+                                    aria-label={`Goles de ${visitante?.nombre ?? "equipo visitante"}`}
+                                  />
+                                </span>
+                              ) : (
+                                <span className="resultado-marcador">
+                                  {p.golesLocal} - {p.golesVisitante}
+                                </span>
+                              )}
+
+                              <p className="resultado-fecha-hora">
+                                {p.fecha} · {p.hora}
+                              </p>
+                            </div>
+
+                            <div className="resultado-equipo resultado-equipo-visitante">
+                              <span>{visitante?.nombre ?? "Equipo"}</span>
+                              <Escudo src={visitante?.escudo} />
+                            </div>
+                          </div>
+
+                          <div className="resultado-accion">
+                            {estaEditando ? (
+                              <button
+                                type="button"
+                                className="btn btn-lime btn-sm"
+                                disabled={!puedeGuardar}
+                                onClick={() => handleGuardarClick(p)}
+                              >
+                                {textoBoton}
+                              </button>
+                            ) : (
+                              <>
+                                <span className="bo-pill bo-pill-lima">Guardado</span>
+                                <button
+                                  type="button"
+                                  className="resultado-editar-btn"
+                                  aria-label="Editar resultado"
+                                  onClick={() => handleEditarResultado(p)}
+                                >
+                                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                                    <path d="M4 20h4L19.5 8.5a2 2 0 0 0 0-2.8l-1.2-1.2a2 2 0 0 0-2.8 0L4 16v4z" />
+                                    <path d="M13.5 6.5l3 3" />
+                                  </svg>
+                                </button>
+                              </>
+                            )}
+                          </div>
+
+                          {estaEditando && b.mostrandoGoleadores && (nLocal > 0 || nVisitante > 0) && (
+                            <div className="resultado-goleadores-pick">
+                              {nLocal > 0 && (
+                                <div className="resultado-goleadores-col">
+                                  <h6>Goles de {local?.nombre}</h6>
+                                  {(local?.jugadores ?? []).length > 0 ? (
+                                    <div className="jugador-resultados resultado-goleadores-roster">
+                                      {local!.jugadores.map((nombreJugador) => (
+                                        <button
+                                          key={nombreJugador}
+                                          type="button"
+                                          className="jugador-resultado-row"
+                                          onClick={() =>
+                                            actualizarBorrador(p, {
+                                              golesAsignadosLocal: [...b.golesAsignadosLocal, nombreJugador],
+                                            })
+                                          }
+                                        >
+                                          <span>{nombreJugador}</span>
+                                          <span className="jugador-add-ic" aria-hidden="true">
+                                            +
+                                          </span>
+                                        </button>
+                                      ))}
+                                    </div>
+                                  ) : (
+                                    <p className="bo-empty-note">Este equipo no tiene jugadores cargados.</p>
+                                  )}
+                                  {b.golesAsignadosLocal.length > 0 && (
+                                    <ul className="jugador-chip-list">
+                                      {b.golesAsignadosLocal.map((nombreJugador, i) => (
+                                        <li key={i} className="jugador-chip">
+                                          {nombreJugador}
+                                          <button
+                                            type="button"
+                                            aria-label={`Quitar gol de ${nombreJugador}`}
+                                            onClick={() =>
+                                              actualizarBorrador(p, {
+                                                golesAsignadosLocal: b.golesAsignadosLocal.filter(
+                                                  (_, idx) => idx !== i
+                                                ),
+                                              })
+                                            }
+                                          >
+                                            ×
+                                          </button>
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  )}
+                                  <p className="resultado-goleadores-conteo">
+                                    {b.golesAsignadosLocal.length} / {nLocal} goles asignados
+                                    {b.golesAsignadosLocal.length < nLocal && (
+                                      <span style={{ color: "#c83b31", marginLeft: ".4rem", fontWeight: 700 }}>
+                                        (Faltan {nLocal - b.golesAsignadosLocal.length})
+                                      </span>
+                                    )}
+                                  </p>
+                                </div>
+                              )}
+
+                              {nVisitante > 0 && (
+                                <div className="resultado-goleadores-col">
+                                  <h6>Goles de {visitante?.nombre}</h6>
+                                  {(visitante?.jugadores ?? []).length > 0 ? (
+                                    <div className="jugador-resultados resultado-goleadores-roster">
+                                      {visitante!.jugadores.map((nombreJugador) => (
+                                        <button
+                                          key={nombreJugador}
+                                          type="button"
+                                          className="jugador-resultado-row"
+                                          onClick={() =>
+                                            actualizarBorrador(p, {
+                                              golesAsignadosVisitante: [
+                                                ...b.golesAsignadosVisitante,
+                                                nombreJugador,
+                                              ],
+                                            })
+                                          }
+                                        >
+                                          <span>{nombreJugador}</span>
+                                          <span className="jugador-add-ic" aria-hidden="true">
+                                            +
+                                          </span>
+                                        </button>
+                                      ))}
+                                    </div>
+                                  ) : (
+                                    <p className="bo-empty-note">Este equipo no tiene jugadores cargados.</p>
+                                  )}
+                                  {b.golesAsignadosVisitante.length > 0 && (
+                                    <ul className="jugador-chip-list">
+                                      {b.golesAsignadosVisitante.map((nombreJugador, i) => (
+                                        <li key={i} className="jugador-chip">
+                                          {nombreJugador}
+                                          <button
+                                            type="button"
+                                            aria-label={`Quitar gol de ${nombreJugador}`}
+                                            onClick={() =>
+                                              actualizarBorrador(p, {
+                                                golesAsignadosVisitante: b.golesAsignadosVisitante.filter(
+                                                  (_, idx) => idx !== i
+                                                ),
+                                              })
+                                            }
+                                          >
+                                            ×
+                                          </button>
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  )}
+                                  <p className="resultado-goleadores-conteo">
+                                    {b.golesAsignadosVisitante.length} / {nVisitante} goles asignados
+                                    {b.golesAsignadosVisitante.length < nVisitante && (
+                                      <span style={{ color: "#c83b31", marginLeft: ".4rem", fontWeight: 700 }}>
+                                        (Faltan {nVisitante - b.golesAsignadosVisitante.length})
+                                      </span>
+                                    )}
+                                  </p>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              ))}
+
+              {fixture.length === 0 && (
+                <p className="bo-empty-note">Todavía no se cargó el fixture de este torneo.</p>
+              )}
+            </div>
+          </section>
+        )}
+
+        {tab === "Participantes" && (
+          <section className="bo-card">
+            <div className="bo-card-head" style={{ flexWrap: "wrap", gap: ".75rem" }}>
+              <h2>Jugadores ({participantes.length})</h2>
+              <input
+                type="text"
+                placeholder="Buscar jugador"
+                className="bo-input participantes-search"
+                value={busquedaParticipante}
+                onChange={(e) => setBusquedaParticipante(e.target.value)}
+              />
+            </div>
+            <div className="bo-table-wrap">
+              <table className="bo-table participantes-table">
+                <tbody>
+                  {participantesFiltrados.map((nombre) => (
+                    <tr key={nombre}>
+                      <td style={{ fontWeight: 600 }}>{nombre}</td>
+                      <td className="bo-table-action">
+                        <button
+                          type="button"
+                          className="bo-icon-btn bo-icon-btn-danger"
+                          aria-label={`Eliminar a ${nombre}`}
+                          title="Eliminar"
+                          onClick={() => eliminarParticipante(nombre)}
+                        >
+                          <TrashIcon />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                  {participantesFiltrados.length === 0 && (
+                    <tr>
+                      <td colSpan={2} className="bo-table-empty">
+                        {busquedaParticipante
+                          ? "No se encontraron jugadores que coincidan con la búsqueda."
+                          : "No hay jugadores inscriptos en este torneo."}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+
+        {tab === "Tabla de posiciones" && (
+          <section className="bo-card">
+            <div className="bo-card-head">
+              <h2>Tabla de Posiciones</h2>
+            </div>
+            <div className="bo-table-wrap">
+              <table className="bo-table bo-table-posiciones">
+                <thead>
+                  <tr>
+                    <th>Equipo</th>
+                    <th>PJ</th>
+                    <th>GF</th>
+                    <th>GC</th>
+                    <th>DIF</th>
+                    <th>PTS</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {tablaPosiciones.map((eq, index) => (
+                    <tr key={eq.id}>
+                      <td>
+                        <div className="bo-team-cell">
+                          <span className="bo-pos-rank">{index + 1}</span>
+                          <Escudo src={eq.escudo} />
+                          <span>{eq.nombre}</span>
+                        </div>
+                      </td>
+                      <td>{eq.pj}</td>
+                      <td>{eq.gf}</td>
+                      <td>{eq.gc}</td>
+                      <td>{eq.dif > 0 ? `+${eq.dif}` : eq.dif}</td>
+                      <td className="bo-pos-pts">{eq.puntos}</td>
+                    </tr>
+                  ))}
+                  {tablaPosiciones.length === 0 && (
+                    <tr>
+                      <td colSpan={6} className="bo-table-empty">
+                        Todavía no hay equipos cargados en este torneo.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+
+        {tab === "Supervisores" && (
+          <section className="bo-card">
+            <div className="bo-card-head">
+              <h2>Supervisores asignados ({supervisoresDelTorneo.length})</h2>
+              <button
+                type="button"
+                className="btn btn-dark btn-sm"
+                onClick={abrirAsignarSupervisor}
+              >
+                + Asignar supervisor
+              </button>
+            </div>
+            <div className="bo-table-wrap">
+              <table className="bo-table">
+                <thead>
+                  <tr>
+                    <th>Nombre</th>
+                    <th>Email</th>
+                    <th aria-hidden="true"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {supervisoresDelTorneo.map((s) => (
+                    <tr key={s.id}>
+                      <td style={{ fontWeight: 600 }}>{s.nombre}</td>
+                      <td className="bo-muted">{s.email}</td>
+                      <td className="bo-table-action">
+                        <button
+                          type="button"
+                          className="bo-icon-btn bo-icon-btn-danger"
+                          aria-label={`Quitar supervisor ${s.nombre}`}
+                          title="Eliminar del torneo"
+                          onClick={() => desasignarSupervisor(s)}
+                        >
+                          <TrashIcon />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                  {supervisoresDelTorneo.length === 0 && (
+                    <tr>
+                      <td colSpan={3} className="bo-table-empty">
+                        Todavía no hay supervisores asignados a este torneo.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+
+        {tab === "Ranking de predicciones" && (
+          <section className="bo-card">
+            <div className="bo-card-head" style={{ flexWrap: "wrap", gap: ".75rem" }}>
+              <h2>Ranking de Predicciones</h2>
+              <div style={{ display: "flex", alignItems: "center", gap: ".5rem" }}>
+                <span className="bo-muted" style={{ fontSize: ".82rem", fontWeight: 600 }}>
+                  Premios configurados:
+                </span>
+                <select
+                  className="bo-input bo-select-pill"
+                  value={cantidadGanadores}
+                  onChange={(e) => setCantidadGanadores(Number(e.target.value) as 1 | 2 | 3)}
+                  aria-label="Cantidad de ganadores premiados"
+                >
+                  <option value={1}>1 ganador</option>
+                  <option value={2}>2 ganadores</option>
+                  <option value={3}>3 ganadores</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="bo-table-wrap">
+              <table className="bo-table">
+                <thead>
+                  <tr>
+                    <th style={{ width: "50px", textAlign: "center" }}>#</th>
+                    <th>Jugador</th>
+                    <th style={{ textAlign: "center" }}>PTS</th>
+                    <th style={{ textAlign: "center" }}>Premio</th>
+                    <th aria-hidden="true" style={{ textAlign: "right" }}></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rankingPredicciones.map((u, index) => {
+                    const puesto = index + 1;
+                    const tienePremio = puesto <= cantidadGanadores;
+                    const estrellaClase =
+                      puesto === 1
+                        ? "bo-star-gold"
+                        : puesto === 2
+                        ? "bo-star-silver"
+                        : "bo-star-bronze";
+
+                    return (
+                      <tr key={u.id}>
+                        <td style={{ textAlign: "center", fontWeight: 700, color: "var(--suave-claro)" }}>
+                          {puesto}
+                        </td>
+                        <td style={{ fontWeight: 600 }}>{u.nombre}</td>
+                        <td style={{ textAlign: "center", fontWeight: 800 }}>{u.puntos}</td>
+                        <td style={{ textAlign: "center" }}>
+                          {tienePremio ? (
+                            <span className="bo-premio-badge">
+                              Premio
+                              <span className={`bo-premio-star ${estrellaClase}`}>
+                                <StarAwardIcon />
+                              </span>
+                            </span>
+                          ) : (
+                            <span className="bo-muted">-</span>
+                          )}
+                        </td>
+                        <td className="bo-table-action">
+                          <button
+                            type="button"
+                            className="bo-btn-perfil"
+                            onClick={() => setPerfilUsuarioAbierto(u)}
+                          >
+                            Ver perfil
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </section>
         )}
 
@@ -644,6 +1446,229 @@ export default function TorneoDetalle({ id }: { id: string }) {
                 {modoFormulario === "editar" ? "Guardar cambios" : "Crear equipo"}
               </button>
             </form>
+          </div>
+        </div>
+      )}
+
+      {modalPartidoAbierto && (
+        <div className="modal-overlay" onClick={cerrarNuevoPartido}>
+          <div
+            className="modal-card modal-form"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Agregar partido"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button type="button" className="modal-close" aria-label="Cerrar" onClick={cerrarNuevoPartido}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+
+            <h3>Agregar partido</h3>
+
+            <form onSubmit={handleCrearPartido}>
+              <div className="bo-field">
+                <label htmlFor="pl-local">Equipo local</label>
+                <select
+                  id="pl-local"
+                  className="bo-input"
+                  value={plLocalId}
+                  onChange={(e) => setPlLocalId(e.target.value)}
+                >
+                  <option value="">Elegí un equipo…</option>
+                  {equipos.map((eq) => (
+                    <option key={eq.id} value={eq.id}>
+                      {eq.nombre}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="bo-field">
+                <label htmlFor="pl-visitante">Equipo visitante</label>
+                <select
+                  id="pl-visitante"
+                  className="bo-input"
+                  value={plVisitanteId}
+                  onChange={(e) => setPlVisitanteId(e.target.value)}
+                >
+                  <option value="">Elegí un equipo…</option>
+                  {equipos.map((eq) => (
+                    <option key={eq.id} value={eq.id}>
+                      {eq.nombre}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="bo-field">
+                <label htmlFor="pl-fecha-num">Fecha</label>
+                <select
+                  id="pl-fecha-num"
+                  className="bo-input"
+                  value={plFechaNum}
+                  onChange={(e) => setPlFechaNum(e.target.value)}
+                >
+                  {fixture.map((f) => (
+                    <option key={f.numero} value={f.numero}>
+                      Fecha {f.numero}
+                    </option>
+                  ))}
+                  <option value="nueva">+ Nueva fecha</option>
+                </select>
+              </div>
+
+              <div className="bo-field">
+                <label htmlFor="pl-datetime">Fecha y hora</label>
+                <input
+                  id="pl-datetime"
+                  className="bo-input"
+                  type="datetime-local"
+                  value={plDatetime}
+                  onChange={(e) => setPlDatetime(e.target.value)}
+                  required
+                />
+              </div>
+
+              {plError && <p className="bo-form-error">{plError}</p>}
+
+              <div className="modal-form-actions">
+                <button type="button" className="btn btn-outline-dark" onClick={cerrarNuevoPartido}>
+                  Cancelar
+                </button>
+                <button type="submit" className="btn btn-dark">
+                  Guardar partido
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {modalAsignarSupervisor && (
+        <div className="modal-overlay" onClick={() => setModalAsignarSupervisor(false)}>
+          <div
+            className="modal-card modal-form"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Asignar supervisor"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              className="modal-close"
+              aria-label="Cerrar"
+              onClick={() => setModalAsignarSupervisor(false)}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+
+            <h3>Asignar supervisor</h3>
+            <p className="bo-muted" style={{ marginTop: "-.5rem", marginBottom: "1.2rem", fontSize: ".88rem" }}>
+              Seleccioná uno de los supervisores registrados para permitirle gestionar y cargar resultados en este torneo.
+            </p>
+
+            {supervisoresDisponibles.length > 0 ? (
+              <form onSubmit={handleAsignarSupervisor}>
+                <div className="bo-field">
+                  <label htmlFor="supervisor-select">Supervisor</label>
+                  <select
+                    id="supervisor-select"
+                    className="bo-input"
+                    value={supervisorSeleccionadoId}
+                    onChange={(e) => setSupervisorSeleccionadoId(e.target.value)}
+                  >
+                    {supervisoresDisponibles.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.nombre} ({s.email})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="modal-form-actions" style={{ marginTop: "1.2rem" }}>
+                  <button
+                    type="button"
+                    className="btn btn-outline-dark"
+                    onClick={() => setModalAsignarSupervisor(false)}
+                  >
+                    Cancelar
+                  </button>
+                  <button type="submit" className="btn btn-dark">
+                    Asignar al torneo
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div>
+                <p className="bo-empty-note">
+                  Todos los supervisores registrados ya están asignados a este torneo o todavía no creaste ningún supervisor.
+                </p>
+                <div className="modal-form-actions" style={{ marginTop: "1rem" }}>
+                  <button
+                    type="button"
+                    className="btn btn-outline-dark"
+                    onClick={() => setModalAsignarSupervisor(false)}
+                  >
+                    Cerrar
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {perfilUsuarioAbierto && (
+        <div className="modal-overlay" onClick={() => setPerfilUsuarioAbierto(null)}>
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Perfil de ${perfilUsuarioAbierto.nombre}`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              className="modal-close"
+              aria-label="Cerrar"
+              onClick={() => setPerfilUsuarioAbierto(null)}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+
+            <h3>{perfilUsuarioAbierto.nombre}</h3>
+            <p className="bo-muted" style={{ marginTop: "-.5rem", marginBottom: "1.2rem", fontSize: ".88rem" }}>
+              Pronósticos y rendimiento en {torneo.nombre}
+            </p>
+
+            <div className="modal-stats">
+              <div className="modal-stat">
+                <span className="modal-stat-number">{perfilUsuarioAbierto.puntos}</span>
+                <span className="modal-stat-label">Puntos obtenidos</span>
+              </div>
+              <div className="modal-stat">
+                <span className="modal-stat-number">
+                  #{rankingPredicciones.findIndex((x) => x.id === perfilUsuarioAbierto.id) + 1}
+                </span>
+                <span className="modal-stat-label">Posición</span>
+              </div>
+            </div>
+
+            <div className="modal-form-actions" style={{ marginTop: "1rem" }}>
+              <button
+                type="button"
+                className="btn btn-outline-dark"
+                onClick={() => setPerfilUsuarioAbierto(null)}
+              >
+                Cerrar
+              </button>
+            </div>
           </div>
         </div>
       )}

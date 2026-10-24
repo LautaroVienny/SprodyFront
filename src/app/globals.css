@@ -760,7 +760,7 @@ select.bo-input {
 .bo-danger-zone h2 { color: #c83b31; }
 .bo-danger-zone p { color: var(--suave-claro); font-size: .9rem; margin-bottom: 1.1rem; }
 
-/* ---------- Torneo: detalle (título + dock flotante + modal de equipo) ---------- */
+
 .torneo-head {
   display: flex;
   align-items: center;
@@ -977,7 +977,7 @@ select.bo-input {
 .bo-table-action-group { display: inline-flex; gap: .5rem; }
 
 /* ---------- Fixture ---------- */
-.fixture-content { max-width: 640px; margin: 0 auto; }
+.fixture-content { max-width: 760px; margin: 0 auto; }
 
 .fixture-fecha { margin-bottom: 1.75rem; }
 .fixture-fecha:last-child { margin-bottom: 0; }
@@ -1043,17 +1043,146 @@ select.bo-input {
   background: var(--blanco);
 }
 
-.fixture-goleadores { margin-top: .75rem; padding-top: .75rem; border-top: 1px dashed var(--gris); }
-.fixture-goleadores h5 {
-  margin: 0 0 .4rem;
+/* Goleadores del fixture: una columna por lado, alineada con el equipo de arriba. */
+.fixture-goleadores {
+  display: flex;
+  justify-content: space-between;
+  gap: .75rem;
+  margin-top: .75rem;
+  padding-top: .75rem;
+  border-top: 1px dashed var(--gris);
+}
+.fixture-goleadores-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: .2rem; }
+.fixture-goleadores-col p {
+  margin: 0;
+  font: 600 .82rem "Montserrat", sans-serif;
+  color: var(--carbon);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fixture-goleadores-visitante { text-align: right; }
+
+/* ---------- Resultados ---------- */
+.resultado-partido {
+  background: var(--offwhite);
+  border: 1px solid var(--gris);
+  border-radius: 14px;
+  padding: .9rem 1rem;
+}
+
+.resultado-partido-row {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+}
+
+.resultado-equipo {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  font: 700 .85rem "Montserrat", sans-serif;
+  color: var(--carbon);
+}
+.resultado-equipo span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.resultado-equipo-visitante { justify-content: flex-end; text-align: right; }
+
+.resultado-centro {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 140px;
+}
+
+.resultado-marcador { flex: none; font: 800 1.1rem "Montserrat", sans-serif; color: var(--carbon); min-width: 60px; text-align: center; }
+.resultado-marcador-edit { flex: none; display: flex; align-items: center; gap: .4rem; font: 700 1rem "Montserrat", sans-serif; color: var(--carbon); }
+
+.resultado-score-input {
+  width: 54px;
+  min-width: 54px;
+  text-align: center;
+  padding: .35rem .25rem;
+  border: 1.5px solid var(--gris);
+  border-radius: 8px;
+  font: 700 1.05rem "Montserrat", sans-serif;
+  color: var(--carbon);
+  background: var(--blanco);
+}
+.resultado-score-input::-webkit-inner-spin-button,
+.resultado-score-input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.resultado-score-input {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.resultado-fecha-hora {
+  margin: .4rem 0 0;
+  text-align: center;
+  font: 700 .74rem "Montserrat", sans-serif;
+  color: var(--suave-claro);
+}
+
+.resultado-accion {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  margin-top: .65rem;
+}
+.resultado-accion .btn {
+  white-space: nowrap;
+}
+.resultado-editar-btn {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1.5px solid var(--gris);
+  background: var(--blanco);
+  color: var(--carbon);
+  cursor: pointer;
+}
+.resultado-editar-btn:hover { background: var(--offwhite); }
+.resultado-editar-btn svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+.resultado-goleadores-pick {
+  display: flex;
+  gap: 1rem;
+  margin-top: .9rem;
+  padding-top: .9rem;
+  border-top: 1px dashed var(--gris);
+  flex-wrap: wrap;
+}
+.resultado-goleadores-col { flex: 1 1 200px; min-width: 180px; }
+.resultado-goleadores-col h6 {
+  margin: 0 0 .5rem;
   font: 800 .72rem "Montserrat", sans-serif;
   text-transform: uppercase;
   letter-spacing: .04em;
   color: var(--suave-claro);
 }
-.fixture-goleadores ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .25rem; }
-.fixture-goleadores li { font: 600 .82rem "Montserrat", sans-serif; color: var(--carbon); }
-.fixture-goleador-equipo { color: var(--suave-claro); font-weight: 600; }
+.resultado-goleadores-roster { max-height: 150px; margin-bottom: .5rem; }
+.resultado-goleadores-conteo { margin: .3rem 0 0; font: 600 .74rem "Montserrat", sans-serif; color: var(--suave-claro); }
+
+@media (max-width: 600px) {
+  .resultado-equipo span:not(.jugador-add-ic) { max-width: 100px; }
+  .resultado-partido-row { gap: .45rem; }
+}
+
+
+
 
 @media (max-width: 480px) {
   .fixture-equipo span { max-width: 92px; }
@@ -1062,7 +1191,100 @@ select.bo-input {
 }
 
 
-/* ---------- Backoffice: Deportes y Supervisores (ABM con modal) ---------- */
+/* ---------- Modal "Agregar partido" ---------- */
+.modal-form-actions { display: flex; gap: .75rem; margin-top: .5rem; }
+.modal-form-actions .btn { flex: 1 1 0; }
+
+.bo-form-error {
+  margin: -.4rem 0 .9rem;
+  font: 700 .82rem "Montserrat", sans-serif;
+  color: #c83b31;
+}
+
+/* ---------- Participantes ---------- */
+.participantes-search {
+  max-width: 340px;
+}
+.participantes-table th:last-child,
+.participantes-table td:last-child {
+  text-align: right;
+}
+
+/* ---------- Tabla de Posiciones de Equipos (Ranking del torneo) ---------- */
+.bo-table-posiciones th,
+.bo-table-posiciones td {
+  text-align: center;
+}
+.bo-table-posiciones th:first-child,
+.bo-table-posiciones td:first-child {
+  text-align: left;
+}
+.bo-table-posiciones .bo-pos-pts {
+  font-weight: 800;
+  color: var(--carbon);
+}
+.bo-pos-rank {
+  display: inline-block;
+  width: 22px;
+  font-weight: 700;
+  color: var(--suave-claro);
+  margin-right: .4rem;
+}
+
+/* ---------- Ranking de Predicciones ---------- */
+.bo-premio-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  font: 700 .78rem "Montserrat", sans-serif;
+  color: var(--carbon);
+}
+.bo-premio-star {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.bo-premio-star svg {
+  width: 18px;
+  height: 18px;
+}
+.bo-star-gold {
+  color: #F5B014;
+}
+.bo-star-silver {
+  color: #8C96A3;
+}
+.bo-star-bronze {
+  color: #B87333;
+}
+.bo-btn-perfil {
+  background: #E8ECEF;
+  color: var(--carbon);
+  border: 0;
+  border-radius: 999px;
+  padding: .35rem .9rem;
+  font: 700 .76rem "Montserrat", sans-serif;
+  cursor: pointer;
+  transition: background-color .15s;
+}
+.bo-btn-perfil:hover {
+  background: var(--gris);
+}
+
+.bo-select-pill {
+  width: auto;
+  min-width: 140px;
+  min-height: 36px;
+  height: 36px;
+  padding: 0 2.2rem 0 .9rem;
+  font: 600 .82rem "Montserrat", sans-serif;
+  border-radius: 999px;
+  border: 1.5px solid var(--gris);
+  background-color: var(--blanco);
+  background-position: right .75rem center;
+  background-size: 14px;
+}
+
 .bo-icon-btn {
   display: inline-grid;
   place-items: center;
@@ -1121,4 +1343,7 @@ select.bo-input {
 .bo-success-note button { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
 .bo-success-note button:hover { background: rgba(15, 17, 19, .1); }
 .bo-success-note svg { width: 14px; height: 14px; fill: none; stroke: var(--carbon); stroke-width: 2.2; stroke-linecap: round; }
+
+
+
 

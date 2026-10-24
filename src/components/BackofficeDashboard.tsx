@@ -47,7 +47,6 @@ export default function BackofficeDashboard() {
                 <th>Torneo</th>
                 <th>Partido</th>
                 <th>Fecha</th>
-                <th aria-hidden="true"></th>
               </tr>
             </thead>
             <tbody>
@@ -56,20 +55,11 @@ export default function BackofficeDashboard() {
                   <td>{p.torneoNombre}</td>
                   <td>{p.partido}</td>
                   <td>{p.fecha}</td>
-                  <td className="bo-table-action">
-                    <Link
-                      href={`/backoffice/torneos/${p.torneoId}`}
-                      className="btn btn-dark btn-sm"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      Cargar resultado
-                    </Link>
-                  </td>
                 </tr>
               ))}
               {partidosPendientes.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="bo-table-empty">
+                  <td colSpan={3} className="bo-table-empty">
                     No hay partidos pendientes de cargar.
                   </td>
                 </tr>

@@ -49,6 +49,8 @@ export type Torneo = {
   equipos: Equipo[];
   /** Fixture por fecha (opcional: no todos los torneos lo tienen cargado todavía). */
   fixture?: Fecha[];
+  /** Cantidad de ganadores premiados configurados por el admin (1, 2 o 3). */
+  cantidadGanadores?: 1 | 2 | 3;
 };
 
 export const TORNEOS: Torneo[] = [
@@ -59,6 +61,7 @@ export const TORNEOS: Torneo[] = [
     estado: "En curso",
     jugadores: 97,
     pozo: "$1.000.000",
+    cantidadGanadores: 3,
     partidosPendientes: [
       { partido: "La Catedral vs La Estación", fecha: "Sáb 17 · 14:00" },
       { partido: "Boca Juniors vs River Plate", fecha: "Sáb 17 · 18:00" },
