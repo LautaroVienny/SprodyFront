@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { getTorneo, type EstadoTorneo, type Equipo } from "@/data/torneos";
 import { buscarJugadores, JUGADORES, type Jugador } from "@/data/jugadores";
+import TorneoResultados from "@/components/TorneoResultados";
 
 const TABS = [
   "Resumen",
@@ -440,8 +441,9 @@ export default function TorneoDetalle({ id }: { id: string }) {
           </section>
         )}
 
-        {tab !== "Resumen" && tab !== "Equipos" && tab !== "Fixture" && (
-          <section className="bo-card">
+        {tab === "Resultados" && <TorneoResultados id={id} />}
+        {tab !== "Resumen" && tab !== "Equipos" && tab !== "Fixture" && tab !== "Resultados" && (          
+            <section className="bo-card">
             <p className="bo-empty-note">
               Esta sección todavía no está lista. Próximamente vas a poder gestionar{" "}
               {tab.toLowerCase()} desde acá.
