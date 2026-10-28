@@ -51,7 +51,12 @@ export type Torneo = {
   fixture?: Fecha[];
   /** Cantidad de ganadores premiados configurados por el admin (1, 2 o 3). */
   cantidadGanadores?: 1 | 2 | 3;
+  publico?: boolean;
 };
+
+export function esVisibleParaInvitados(torneo: Torneo): boolean {
+  return (torneo.publico ?? true) && torneo.estado !== "Próximo";
+}
 
 export const TORNEOS: Torneo[] = [
   {

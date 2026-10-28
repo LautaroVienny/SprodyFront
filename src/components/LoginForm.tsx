@@ -404,7 +404,7 @@ export default function LoginForm() {
             )}
           </div>
 
-          <Link className="login-guest" href="/">
+          <Link className="login-guest" href="/invitado/torneos">
             Ver torneos públicos sin registrarme
           </Link>
         </div>

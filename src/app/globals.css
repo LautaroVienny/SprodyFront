@@ -494,6 +494,16 @@ button { font-family: inherit; }
 .bo-nav-link:hover { border-color: var(--lima); color: var(--offwhite); }
 .bo-nav-link.active { background: var(--lima); border-color: var(--lima); color: var(--carbon); }
 
+
+.bo-topbar-actions { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
+
+
+button.bo-nav-logout {
+  appearance: none;
+  cursor: pointer;
+}
+.bo-nav-logout:hover { border-color: #ff8a8a; color: #ff8a8a; }
+
 .bo-content { padding: 2.5rem 0 4rem; display: flex; flex-direction: column; gap: 1.75rem; }
 
 .bo-kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1.25rem; }
@@ -560,6 +570,7 @@ button { font-family: inherit; }
 
 @media (max-width: 760px) {
   .bo-topbar-inner { justify-content: flex-start; }
+  .bo-topbar-actions { width: 100%; justify-content: flex-start; }
   .bo-nav { width: 100%; justify-content: flex-start; }
   .bo-kpi-number { font-size: 2.1rem; }
 }
@@ -731,6 +742,27 @@ select.bo-input {
 .bo-pill-dark { background: var(--carbon); border-color: var(--carbon); color: var(--offwhite); }
 
 .bo-table-empty { text-align: center; color: var(--suave-claro); padding: 2rem .5rem; }
+
+/* ---------- Tabla de posiciones ---------- */
+.bo-table-posiciones th:not(:first-child),
+.bo-table-posiciones td:not(:first-child) {
+  text-align: center;
+}
+.bo-pos-rank {
+  display: grid;
+  place-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--offwhite);
+  border: 1px solid var(--gris);
+  font: 800 .72rem/1 "Montserrat", sans-serif;
+  color: var(--suave-claro);
+  margin: 0;
+  padding: 1px 0 0 6px; /* Arriba: 1px (baja el número), Izquierda: 1px (lo mueve a la derecha) */
+  box-sizing: border-box;
+}
+.bo-pos-pts { font-weight: 800; color: var(--carbon); }
 
 @media (max-width: 560px) {
   .bo-filter-row { align-items: stretch; }
