@@ -168,7 +168,8 @@ export default function LoginForm() {
     if (Object.keys(errors).length > 0) return;
 
     // TODO: conectar con el backend de autenticación real.
-    router.push("/backoffice");
+    // El que se registra es siempre un jugador: lo llevamos a "Mis torneos".
+    router.push("/jugador");
   }
 
   return (
