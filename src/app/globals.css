@@ -1377,5 +1377,136 @@ select.bo-input {
 .bo-success-note svg { width: 14px; height: 14px; fill: none; stroke: var(--carbon); stroke-width: 2.2; stroke-linecap: round; }
 
 
+/* Corrige la lista de torneos con casillas (Supervisores): no hereda el estilo de los títulos de campo */
+.bo-fieldset label.bo-check-row {
+  display: flex;
+  margin-bottom: 0;
+  font-size: .9rem;
+  font-weight: 500;
+}
 
+/* ==========================================================
+   Parte del jugador: Mis torneos, detalle con pronósticos,
+   Explorar torneos y Mi perfil
+   ========================================================== */
+
+/* ---------- Tarjetas de torneo ---------- */
+.jg-card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1.1rem; }
+.jg-card {
+  display: flex;
+  flex-direction: column;
+  gap: .6rem;
+  width: 100%;
+  padding: 1.25rem 1.35rem;
+  background: var(--blanco);
+  border: 1.5px solid var(--gris);
+  border-radius: 18px;
+  color: var(--carbon);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition: border-color .15s, transform .15s, box-shadow .15s;
+}
+.jg-card:hover { border-color: var(--carbon); transform: translateY(-2px); box-shadow: 0 10px 24px rgba(15, 17, 19, .08); }
+.jg-card-top { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.jg-card-deporte { font-size: .7rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--suave-claro); }
+.jg-card-title { font-size: 1.05rem; }
+.jg-card-proximo { margin: 0; font-size: .85rem; color: var(--suave-claro); display: flex; flex-direction: column; gap: .15rem; }
+.jg-card-cierre { font-weight: 700; color: var(--carbon); }
+.jg-card-bottom { margin-top: auto; padding-top: .6rem; border-top: 1px solid var(--gris); display: flex; justify-content: space-between; align-items: center; font-size: .85rem; }
+.jg-card-destacado { background: var(--carbon); color: var(--lima); font-weight: 800; font-size: .78rem; padding: .25rem .7rem; border-radius: 999px; }
+.jg-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 1rem; padding-bottom: 1.5rem; }
+.jg-section-title { font-size: 1.15rem; margin-bottom: 1rem; }
+
+/* ---------- Detalle del torneo ---------- */
+.jg-tabs { margin-bottom: .25rem; }
+.jg-aviso-inscripcion { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; padding-bottom: 1.5rem; border-color: var(--carbon); }
+.jg-aviso-inscripcion p { margin: 0; font-weight: 600; }
+.jg-reglas { margin: 0; font-size: .85rem; color: var(--suave-claro); }
+.jg-reglas strong { color: var(--carbon); }
+
+.jg-fecha { display: flex; flex-direction: column; gap: .75rem; }
+.jg-fecha-title { font-size: 1rem; padding: .55rem 1rem; background: var(--carbon); color: var(--lima); border-radius: 10px; }
+.jg-match-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .9rem; }
+.jg-match { background: var(--blanco); border: 1.5px solid var(--gris); border-radius: 16px; padding: 1rem 1.25rem 1.2rem; }
+.jg-match-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; font-size: .78rem; color: var(--suave-claro); font-weight: 600; }
+.jg-match-body { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 1rem; margin: 1rem 0 .9rem; }
+.jg-match-team { display: flex; flex-direction: column; align-items: center; gap: .55rem; text-align: center; min-width: 0; }
+.jg-match-team strong { font-size: 1rem; overflow-wrap: anywhere; }
+.jg-match-vs { font-weight: 800; color: var(--suave-claro); }
+.jg-match-score { font-size: 1.7rem; font-weight: 800; color: var(--carbon); line-height: 1; min-height: 1.7rem; }
+
+.jg-counter { display: inline-flex; align-items: center; gap: .7rem; }
+.jg-counter span { min-width: 1.6rem; text-align: center; font-size: 1.5rem; font-weight: 800; color: var(--carbon); }
+.jg-counter button {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1.5px solid var(--carbon);
+  background: var(--blanco);
+  color: var(--carbon);
+  font: 800 1.1rem "Montserrat", sans-serif;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color .15s, color .15s;
+}
+.jg-counter button:hover:not(:disabled) { background: var(--carbon); color: var(--lima); }
+.jg-counter button:disabled { opacity: .35; cursor: not-allowed; }
+
+.jg-match-actions { display: flex; flex-direction: column; align-items: center; gap: .6rem; }
+.jg-match-actions .btn { width: min(100%, 320px); }
+.jg-match-resultado { margin: 0; text-align: center; font-size: .88rem; font-weight: 600; color: var(--suave-claro); }
+.jg-acierto { color: #1f8a3b; font-weight: 800; }
+.jg-fallado { color: #c83b31; font-weight: 800; }
+
+/* ---------- Ranking: podio ---------- */
+.jg-podio-card { padding-bottom: 1.5rem; }
+.jg-podio { display: grid; grid-template-columns: repeat(3, minmax(0, 150px)); justify-content: center; align-items: end; gap: .75rem; margin-top: .5rem; }
+.jg-podio-puesto { display: flex; flex-direction: column; align-items: center; gap: .3rem; text-align: center; }
+.jg-podio-nombre { font-size: .85rem; font-weight: 700; overflow-wrap: anywhere; }
+.jg-podio-pts { font-size: .78rem; color: var(--suave-claro); font-weight: 600; }
+.jg-podio-bloque {
+  width: 100%;
+  display: grid;
+  place-items: center;
+  border-radius: 12px 12px 0 0;
+  background: var(--offwhite);
+  border: 1.5px solid var(--gris);
+  font-size: 1.6rem;
+  font-weight: 800;
+  color: var(--carbon);
+}
+.jg-podio-1 .jg-podio-bloque { height: 120px; background: var(--lima); border-color: var(--lima); }
+.jg-podio-2 .jg-podio-bloque { height: 90px; }
+.jg-podio-3 .jg-podio-bloque { height: 70px; }
+.jg-es-vos .jg-podio-nombre { text-decoration: underline; text-underline-offset: 3px; }
+.jg-pozo { margin: 1.25rem 0 0; text-align: center; font-weight: 600; }
+.jg-fila-vos td { background: rgba(184, 242, 106, .25); }
+
+/* ---------- Mi perfil ---------- */
+.jg-perfil-head { display: flex; align-items: center; gap: 1rem; }
+.jg-perfil-head h1 { font-size: 1.6rem; margin-bottom: .2rem; }
+.jg-avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  background: var(--carbon);
+  color: var(--lima);
+  font-weight: 800;
+  font-size: 1.1rem;
+}
+
+/* Explorar: los números del pozo pueden ser largos dentro del modal */
+.modal-form .modal-stats { flex-wrap: wrap; }
+
+@media (max-width: 560px) {
+  .jg-match { padding: .9rem .9rem 1rem; }
+  .jg-match-body { gap: .5rem; }
+  .jg-counter { gap: .4rem; }
+  .jg-counter button { width: 30px; height: 30px; }
+}
 
