@@ -7,6 +7,7 @@ import { getTorneo, type EstadoTorneo, type Equipo, type Fecha, type Goleador, t
 import { buscarJugadores, JUGADORES, type Jugador } from "@/data/jugadores";
 import { SUPERVISORES, type Supervisor } from "@/data/supervisores";
 import { TrashIcon } from "@/components/BackofficeIcons";
+import InscripcionesPendientes from "@/components/InscripcionesPendientes";
 
 const DIAS_SEMANA = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
 
@@ -1029,50 +1030,60 @@ export default function TorneoDetalle({ id }: { id: string }) {
         )}
 
         {tab === "Participantes" && (
-          <section className="bo-card">
-            <div className="bo-card-head" style={{ flexWrap: "wrap", gap: ".75rem" }}>
-              <h2>Jugadores ({participantes.length})</h2>
-              <input
-                type="text"
-                placeholder="Buscar jugador"
-                className="bo-input participantes-search"
-                value={busquedaParticipante}
-                onChange={(e) => setBusquedaParticipante(e.target.value)}
-              />
-            </div>
-            <div className="bo-table-wrap">
-              <table className="bo-table participantes-table">
-                <tbody>
-                  {participantesFiltrados.map((nombre) => (
-                    <tr key={nombre}>
-                      <td style={{ fontWeight: 600 }}>{nombre}</td>
-                      <td className="bo-table-action">
-                        <button
-                          type="button"
-                          className="bo-icon-btn bo-icon-btn-danger"
-                          aria-label={`Eliminar a ${nombre}`}
-                          title="Eliminar"
-                          onClick={() => eliminarParticipante(nombre)}
-                        >
-                          <TrashIcon />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                  {participantesFiltrados.length === 0 && (
-                    <tr>
-                      <td colSpan={2} className="bo-table-empty">
-                        {busquedaParticipante
-                          ? "No se encontraron jugadores que coincidan con la búsqueda."
-                          : "No hay jugadores inscriptos en este torneo."}
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        )}
+  <>
+    <InscripcionesPendientes
+      torneoId={torneo.id}
+      onAceptar={(ins) => {
+        const nombre = `${ins.nombre} ${ins.apellido}`;
+        setParticipantes((prev) => (prev.includes(nombre) ? prev : [...prev, nombre]));
+      }}
+    />
+
+    <section className="bo-card">
+      <div className="bo-card-head" style={{ flexWrap: "wrap", gap: ".75rem" }}>
+        <h2>Jugadores ({participantes.length})</h2>
+        <input
+          type="text"
+          placeholder="Buscar jugador"
+          className="bo-input participantes-search"
+          value={busquedaParticipante}
+          onChange={(e) => setBusquedaParticipante(e.target.value)}
+        />
+      </div>
+      <div className="bo-table-wrap">
+        <table className="bo-table participantes-table">
+          <tbody>
+            {participantesFiltrados.map((nombre) => (
+              <tr key={nombre}>
+                <td style={{ fontWeight: 600 }}>{nombre}</td>
+                <td className="bo-table-action">
+                  <button
+                    type="button"
+                    className="bo-icon-btn bo-icon-btn-danger"
+                    aria-label={`Eliminar a ${nombre}`}
+                    title="Eliminar"
+                    onClick={() => eliminarParticipante(nombre)}
+                  >
+                    <TrashIcon />
+                  </button>
+                </td>
+              </tr>
+            ))}
+            {participantesFiltrados.length === 0 && (
+              <tr>
+                <td colSpan={2} className="bo-table-empty">
+                  {busquedaParticipante
+                    ? "No se encontraron jugadores que coincidan con la búsqueda."
+                    : "No hay jugadores inscriptos en este torneo."}
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </>
+)}
 
         {tab === "Tabla de posiciones" && (
           <section className="bo-card">

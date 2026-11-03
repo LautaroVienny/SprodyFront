@@ -1,9 +1,3 @@
-// src/data/jugadores.ts
-
-// Base de datos mock de jugadores registrados en la app, para el buscador
-// que usa el admin al armar un equipo dentro de un torneo. El día de mañana
-// esto se reemplaza por una consulta real al backend (usuarios con rol
-// "jugador"), pero la búsqueda por nombre/apellido funciona igual.
 
 export type Jugador = {
   id: string;

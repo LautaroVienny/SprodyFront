@@ -569,10 +569,61 @@ button.bo-nav-logout {
 .bo-pill-lima { background: var(--lima); border-color: var(--lima); color: var(--carbon); }
 
 @media (max-width: 760px) {
-  .bo-topbar-inner { justify-content: flex-start; }
-  .bo-topbar-actions { width: 100%; justify-content: flex-start; }
-  .bo-nav { width: 100%; justify-content: flex-start; }
+  .bo-topbar-inner { 
+    justify-content: space-between; 
+    flex-wrap: nowrap; 
+  }
+  .bo-topbar-actions { 
+    width: auto; 
+    justify-content: flex-end; 
+  }
+
+  
+  .bo-nav { 
+    position: fixed;
+    left: 0;
+    bottom: 0;
+    width: 100%;
+    z-index: 50;
+    
+    display: flex;
+    justify-content: space-between;
+    gap: 0; 
+    
+    background: var(--carbon);
+    border-top: 1px solid var(--borde-oscuro);
+    padding: 0; 
+    box-shadow: 0 -4px 20px rgba(0,0,0,.4);
+  }
+
+  
+  .bo-nav-link { 
+    flex: 1; 
+    text-align: center;
+    border-radius: 0; 
+    border: none;
+    border-right: 1px solid var(--borde-oscuro); 
+    padding: .85rem .25rem; 
+    font-size: .7rem; 
+  }
+
+  
+  .bo-nav-link:last-child {
+    border-right: none;
+  }
+
   .bo-kpi-number { font-size: 2.1rem; }
+  .bo-content { padding-bottom: 5.5rem; }
+
+  .torneo-dock {
+    position: relative; 
+    bottom: auto;
+    left: auto;
+    transform: none;
+    width: 100%;
+    margin-top: 1rem;
+    margin-bottom: 1.5rem;
+  }
 }
 
 /* ---------- Registro: fila de dos campos, selects y fecha ---------- */
@@ -759,7 +810,7 @@ select.bo-input {
   font: 800 .72rem/1 "Montserrat", sans-serif;
   color: var(--suave-claro);
   margin: 0;
-  padding: 1px 0 0 6px; /* Arriba: 1px (baja el número), Izquierda: 1px (lo mueve a la derecha) */
+  padding: 1px 0 0 6px; 
   box-sizing: border-box;
 }
 .bo-pos-pts { font-weight: 800; color: var(--carbon); }
@@ -806,10 +857,10 @@ select.bo-input {
 
 .torneo-dock {
   position: fixed;
+  bottom: 2rem;
   left: 50%;
-  bottom: 1.25rem;
   transform: translateX(-50%);
-  z-index: 40;
+  z-index: 50;
   display: flex;
   gap: .35rem;
   max-width: calc(100% - 2rem);
@@ -1510,3 +1561,15 @@ select.bo-input {
   .jg-counter button { width: 30px; height: 30px; }
 }
 
+/* Recuperar / restablecer contraseña */
+.login-card-title { font-size: 1.35rem; margin: 0 0 .5rem; color: var(--offwhite); }
+.login-help { margin: 0 0 1.25rem; color: var(--suave-oscuro); font-size: .92rem; line-height: 1.5; }
+.login-success {
+  margin: 0 0 1.25rem; padding: .85rem 1rem; border-radius: 10px;
+  border: 1px solid var(--lima); background: rgba(190,242,100,.08);
+  color: var(--offwhite); font-size: .92rem; line-height: 1.5;
+}
+
+
+/* Código de verificación */
+.login-input-codigo { text-align: center; font-size: 1.4rem; font-weight: 700; letter-spacing: .5em; padding-left: 1.2em; }

@@ -1,8 +1,4 @@
-// src/data/supervisores.ts
 
-// Base de datos mock de supervisores. Un supervisor es un usuario creado por el
-// organizador que solo puede cargar resultados de los torneos que tiene asignados.
-// El día de mañana esto se reemplaza por una consulta real al backend.
 
 export type Supervisor = {
   id: string;

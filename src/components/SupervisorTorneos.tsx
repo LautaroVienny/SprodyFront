@@ -1,0 +1,112 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { torneosDeSupervisor, useAccesoSupervisor } from "@/lib/supervisor";
+import { pillClase } from "@/lib/estado-torneo";
+import type { Torneo } from "@/data/torneos";
+
+type Filtro = "Todos" | "Activos" | "Próximos" | "Finalizados";
+
+const filtros: Filtro[] = ["Todos", "Activos", "Próximos", "Finalizados"];
+
+function coincideFiltro(torneo: Torneo, filtro: Filtro) {
+  if (filtro === "Todos") return true;
+  if (filtro === "Activos") return torneo.estado === "En curso";
+  if (filtro === "Próximos") return torneo.estado === "Próximo";
+  return torneo.estado === "Finalizado";
+}
+
+
+export default function SupervisorTorneos() {
+  const router = useRouter();
+  const acceso = useAccesoSupervisor();
+  const [filtro, setFiltro] = useState<Filtro>("Todos");
+  const [busqueda, setBusqueda] = useState("");
+
+  const supervisor = acceso.estado === "ok" ? acceso.supervisor : null;
+
+  const visibles = useMemo(() => {
+    if (!supervisor) return [];
+    const texto = busqueda.trim().toLowerCase();
+    return torneosDeSupervisor(supervisor).filter(
+      (t) => coincideFiltro(t, filtro) && (texto === "" || t.nombre.toLowerCase().includes(texto))
+    );
+  }, [supervisor, filtro, busqueda]);
+
+  if (!supervisor) return null;
+
+  return (
+    <>
+      <div className="bo-page-head">
+        <h1>Torneos</h1>
+      </div>
+
+      <div className="bo-filter-row">
+        <div className="bo-tabs" role="group" aria-label="Filtrar torneos por estado">
+          {filtros.map((f) => (
+            <button key={f} type="button" aria-pressed={filtro === f} onClick={() => setFiltro(f)}>
+              {f}
+            </button>
+          ))}
+        </div>
+
+        <div className="bo-search">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path d="M21 21l-4.3-4.3" />
+          </svg>
+          <input
+            type="search"
+            value={busqueda}
+            onChange={(e) => setBusqueda(e.target.value)}
+            placeholder="Buscar torneo…"
+            aria-label="Buscar torneo"
+          />
+        </div>
+      </div>
+
+      <section className="bo-card">
+        <div className="bo-table-wrap">
+          <table className="bo-table">
+            <thead>
+              <tr>
+                <th>Nombre</th>
+                <th>Deporte</th>
+                <th>Estado</th>
+                <th>Jugadores</th>
+                <th>Pozo</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visibles.map((t) => (
+                <tr
+                  key={t.id}
+                  className="bo-row-clickable"
+                  onClick={() => router.push(`/supervisor/torneos/${t.id}`)}
+                >
+                  <td>{t.nombre}</td>
+                  <td>{t.deporte}</td>
+                  <td>
+                    <span className={pillClase(t.estado)}>{t.estado}</span>
+                  </td>
+                  <td>{t.jugadores}</td>
+                  <td>{t.pozo}</td>
+                </tr>
+              ))}
+              {visibles.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="bo-table-empty">
+                    {busqueda.trim() !== "" || filtro !== "Todos"
+                      ? "No hay torneos que coincidan con la búsqueda."
+                      : "Todavía no tenés torneos asignados."}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </>
+  );
+}

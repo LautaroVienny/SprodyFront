@@ -4,6 +4,8 @@ import { useId, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { PAISES, provinciasDe, ciudadesDe } from "@/data/ubicaciones";
+import { autenticarMock } from "@/data/usuarios-mock";
+import { guardarSesion, rutaInicial } from "@/lib/sesion";
 
 type Tab = "login" | "register";
 
@@ -145,10 +147,15 @@ export default function LoginForm() {
       return;
     }
     setLoginError("");
-    // TODO: conectar con el backend de autenticación real. Por ahora
-    // lleva directo al dashboard del backoffice para poder ver la pantalla.
-    router.push("/backoffice");
-  }
+      const cuenta = autenticarMock(loginUser, loginPass);
+       if (!cuenta) {
+         setLoginError("Usuario o contraseña incorrectos.");
+       return;
+    }
+    setLoginError("");
+    guardarSesion({ rol: cuenta.rol, usuario: cuenta.usuario, supervisorId: cuenta.supervisorId });
+    router.push(rutaInicial(cuenta.rol));
+    }
 
   function handleRegister(e: React.FormEvent) {
     e.preventDefault();
@@ -237,7 +244,7 @@ export default function LoginForm() {
                   autoComplete="current-password"
                 />
 
-                <a className="login-forgot" href="#">
+                <a className="login-forgot" href="/recuperar-contrasena">
                   ¿Olvidaste tu contraseña?
                 </a>
 

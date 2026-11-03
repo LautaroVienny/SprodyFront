@@ -1,0 +1,50 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { cerrarSesion } from "@/lib/sesion";
+
+
+const navItems = [
+  { href: "/supervisor", label: "Dashboard" },
+  { href: "/supervisor/torneos", label: "Torneos" },
+];
+
+export default function SupervisorHeader() {
+  const pathname = usePathname();
+
+  return (
+    <header className="bo-topbar">
+      <div className="bo-topbar-inner wrap">
+        <Link href="/supervisor" className="bo-brand">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/img/logo-sprody.svg" alt="Sprody" />
+          <span>TU PRODE DEPORTIVO</span>
+        </Link>
+
+        <div className="bo-topbar-actions">
+          <nav className="bo-nav" aria-label="Secciones del supervisor">
+            {navItems.map((item) => {
+              const active =
+                item.href === "/supervisor" ? pathname === item.href : pathname.startsWith(item.href);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={`bo-nav-link${active ? " active" : ""}`}
+                  aria-current={active ? "page" : undefined}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
+          </nav>
+
+          <button type="button" className="bo-nav-link bo-nav-logout" onClick={cerrarSesion}>
+            Cerrar sesión
+          </button>
+        </div>
+      </div>
+    </header>
+  );
+}

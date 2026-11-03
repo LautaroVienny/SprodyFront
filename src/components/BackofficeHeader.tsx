@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { cerrarSesion } from "@/lib/sesion";
 
 const navItems = [
   { href: "/backoffice", label: "Dashboard" },
@@ -13,9 +14,7 @@ const navItems = [
 export default function BackofficeHeader() {
   const pathname = usePathname();
 
-  function handleCerrarSesion() {
-    window.location.href = "/login";
-  }
+  
 
   return (
     <header className="bo-topbar">
@@ -44,9 +43,9 @@ export default function BackofficeHeader() {
             })}
           </nav>
 
-          <button type="button" className="bo-nav-link bo-nav-logout" onClick={handleCerrarSesion}>
-            Cerrar sesión
-          </button>
+            <button type="button" className="bo-nav-link bo-nav-logout" onClick={cerrarSesion}>
+              Cerrar sesión
+            </button>
         </div>
       </div>
     </header>
