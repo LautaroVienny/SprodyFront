@@ -31,17 +31,33 @@ function StarIcon({ filled }: { filled: boolean }) {
 
 export default function MisTorneosPage() {
   const [busqueda, setBusqueda] = useState("");
+  const [ciudadSeleccionada, setCiudadSeleccionada] = useState("Todas");
   const [priorizarFavoritos, setPriorizarFavoritos] = useState(false);
   const [, setVersionFavoritos] = useState(0);
 
   const torneosBase = torneosInscriptos();
   const pronosticos = getPronosticos();
 
+  const ciudadesDisponibles = useMemo(() => {
+    const set = new Set<string>();
+    torneosBase.forEach((t) => {
+      if (t.ciudad) set.add(t.ciudad);
+    });
+    return ["Todas", ...Array.from(set).sort((a, b) => a.localeCompare(b))];
+  }, [torneosBase]);
+
   const torneos = useMemo(() => {
     const texto = busqueda.trim().toLowerCase();
-    const filtrados = torneosBase.filter(
-      (t) => texto === "" || t.nombre.toLowerCase().includes(texto)
-    );
+    const filtrados = torneosBase.filter((t) => {
+      const coincideTexto =
+        texto === "" ||
+        t.nombre.toLowerCase().includes(texto) ||
+        t.deporte.toLowerCase().includes(texto) ||
+        (t.ciudad && t.ciudad.toLowerCase().includes(texto));
+      const coincideCiudad =
+        ciudadSeleccionada === "Todas" || t.ciudad === ciudadSeleccionada;
+      return coincideTexto && coincideCiudad;
+    });
 
     if (priorizarFavoritos) {
       return [...filtrados].sort((a, b) => {
@@ -53,7 +69,7 @@ export default function MisTorneosPage() {
 
     return filtrados;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [busqueda, priorizarFavoritos, torneosBase]);
+  }, [busqueda, ciudadSeleccionada, priorizarFavoritos, torneosBase]);
 
   return (
     <div className="bo-page">
@@ -74,9 +90,28 @@ export default function MisTorneosPage() {
               type="search"
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
-              placeholder="Buscar por nombre…"
+              placeholder="Buscar por nombre, deporte…"
               aria-label="Buscar torneos por nombre"
             />
+          </div>
+
+          <div style={{ display: "flex", alignItems: "center", gap: ".5rem" }}>
+            <label htmlFor="filtro-ciudad-mis-torneos" className="bo-muted" style={{ fontSize: ".85rem", fontWeight: 600 }}>
+              Ciudad:
+            </label>
+            <select
+              id="filtro-ciudad-mis-torneos"
+              className="bo-input bo-select-pill"
+              value={ciudadSeleccionada}
+              onChange={(e) => setCiudadSeleccionada(e.target.value)}
+              aria-label="Filtrar por ciudad"
+            >
+              {ciudadesDisponibles.map((c) => (
+                <option key={c} value={c}>
+                  {c === "Todas" ? "Todas las ciudades" : c}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="bo-tabs">

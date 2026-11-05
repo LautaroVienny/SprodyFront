@@ -36,14 +36,32 @@ type Props = {
   onClick?: () => void;
   /** Texto destacado abajo a la derecha (ej: "12 pts" o "Inscripto"). */
   destacado?: string;
+  /** Ocultar sección de datos bancarios / inscripción (por ejemplo en rol invitado). */
+  ocultarPago?: boolean;
+  /** Ocultar botón de favoritos (por ejemplo en rol invitado donde no hay sesión de jugador). */
+  ocultarFavorito?: boolean;
+  /** Ocultar pozo del torneo (para rol invitado). */
+  ocultarPozo?: boolean;
+  /** Ocultar horario de cierre de pronósticos/apuestas (para rol invitado). */
+  ocultarCierre?: boolean;
   /** Callback opcional cuando se cambia el estado de favorito. */
   onToggleFavorito?: (torneoId: string, fav: boolean) => void;
 };
 
-// Tarjeta de torneo que usan Mis torneos, Explorar torneos y Mi perfil.
-export default function TorneoCard({ torneo, href, onClick, destacado, onToggleFavorito }: Props) {
+// Tarjeta de torneo que usan Mis torneos, Explorar torneos, Mi perfil y Torneos públicos (invitado).
+export default function TorneoCard({
+  torneo,
+  href,
+  onClick,
+  destacado,
+  ocultarPago = false,
+  ocultarFavorito = false,
+  ocultarPozo = false,
+  ocultarCierre = false,
+  onToggleFavorito,
+}: Props) {
   const proximo = proximoPartido(torneo);
-  const [favorito, setFavorito] = useState(() => esFavorito(torneo.id));
+  const [favorito, setFavorito] = useState(() => (!ocultarFavorito ? esFavorito(torneo.id) : false));
 
   function handleFavoritoClick(e: React.MouseEvent) {
     e.preventDefault();
@@ -56,18 +74,28 @@ export default function TorneoCard({ torneo, href, onClick, destacado, onToggleF
   const contenido = (
     <>
       <div className="jg-card-top">
-        <span className="jg-card-deporte">{torneo.deporte}</span>
+        <div className="jg-card-top-info">
+          <span className="jg-card-deporte">{torneo.deporte}</span>
+          {torneo.ciudad && (
+            <>
+              <span className="jg-card-sep">·</span>
+              <span className="jg-card-ciudad">{torneo.ciudad}</span>
+            </>
+          )}
+        </div>
         <div className="jg-card-top-actions">
           <span className={pillClase(torneo.estado)}>{torneo.estado}</span>
-          <button
-            type="button"
-            className={`jg-fav-btn ${favorito ? "jg-fav-btn-active" : ""}`}
-            onClick={handleFavoritoClick}
-            aria-label={favorito ? "Quitar de favoritos" : "Guardar como favorito"}
-            title={favorito ? "Quitar de favoritos" : "Guardar como favorito"}
-          >
-            <StarIcon filled={favorito} />
-          </button>
+          {!ocultarFavorito && (
+            <button
+              type="button"
+              className={`jg-fav-btn ${favorito ? "jg-fav-btn-active" : ""}`}
+              onClick={handleFavoritoClick}
+              aria-label={favorito ? "Quitar de favoritos" : "Guardar como favorito"}
+              title={favorito ? "Quitar de favoritos" : "Guardar como favorito"}
+            >
+              <StarIcon filled={favorito} />
+            </button>
+          )}
         </div>
       </div>
 
@@ -78,21 +106,27 @@ export default function TorneoCard({ torneo, href, onClick, destacado, onToggleF
           <>
             Próximo partido: {nombreEquipo(torneo, proximo.equipoLocalId)} vs{" "}
             {nombreEquipo(torneo, proximo.equipoVisitanteId)}
-            <span className="jg-card-cierre">{proximo.cierre}</span>
+            {!ocultarCierre && <span className="jg-card-cierre">{proximo.cierre}</span>}
           </>
         ) : (
-          "No hay partidos pendientes para pronosticar."
+          "No hay partidos pendientes para disputar."
         )}
       </p>
 
-      <div className="jg-card-bottom">
-        <span>
-          Pozo: <strong>{torneo.pozo}</strong>
-        </span>
-        {destacado && <span className="jg-card-destacado">{destacado}</span>}
-      </div>
+      {(!ocultarPozo || destacado) && (
+        <div className="jg-card-bottom">
+          {!ocultarPozo ? (
+            <span>
+              Pozo: <strong>{torneo.pozo}</strong>
+            </span>
+          ) : (
+            <span />
+          )}
+          {destacado && <span className="jg-card-destacado">{destacado}</span>}
+        </div>
+      )}
 
-      {(torneo.costoInscripcion || torneo.aliasTransferencia) && (
+      {!ocultarPago && (torneo.costoInscripcion || torneo.aliasTransferencia || torneo.direccion) && (
         <div className="jg-card-pago">
           {torneo.costoInscripcion && (
             <div className="jg-card-pago-item">
@@ -104,6 +138,12 @@ export default function TorneoCard({ torneo, href, onClick, destacado, onToggleF
             <div className="jg-card-pago-item">
               <span className="jg-card-pago-label">Alias:</span>
               <span className="jg-card-alias">{torneo.aliasTransferencia}</span>
+            </div>
+          )}
+          {torneo.direccion && (
+            <div className="jg-card-pago-item jg-card-direccion-item">
+              <span className="jg-card-pago-label">Dirección:</span>
+              <span className="jg-card-direccion" title={torneo.direccion}>{torneo.direccion}</span>
             </div>
           )}
         </div>

@@ -56,6 +56,10 @@ export type Torneo = {
   costoInscripcion?: string;
   /** Alias bancario o de billetera virtual para transferir la inscripción (ej: "torneo.sprody.mp"). */
   aliasTransferencia?: string;
+  /** Ciudad donde se realiza el torneo (ej: "Baradero"). */
+  ciudad?: string;
+  /** Complejo o dirección donde se disputan los partidos (ej: "Complejo La Cantera - San Martín 450"). */
+  direccion?: string;
 };
 
 export function esVisibleParaInvitados(torneo: Torneo): boolean {
@@ -72,6 +76,8 @@ export const TORNEOS: Torneo[] = [
     pozo: "$1.000.000",
     costoInscripcion: "$10.000",
     aliasTransferencia: "torneo.baradero.mp",
+    ciudad: "Baradero",
+    direccion: "Complejo Sport Baradero - San Martín 1250",
     cantidadGanadores: 3,
     partidosPendientes: [
       { partido: "La Catedral vs La Estación", fecha: "Sáb 17 · 14:00" },
@@ -157,6 +163,8 @@ export const TORNEOS: Torneo[] = [
     pozo: "$555.000",
     costoInscripcion: "$15.000",
     aliasTransferencia: "champions.sprody.mp",
+    ciudad: "Buenos Aires",
+    direccion: "Club Ciudad - Av. del Libertador 7501",
     partidosPendientes: [{ partido: "Real Madrid vs Man City", fecha: "Mar 20 · 21:00" }],
     equipos: [
       { id: "real-madrid", nombre: "Real Madrid", puntos: 24, jugadores: ["J. Bellingham", "V. Júnior", "F. Valverde"] },
@@ -172,6 +180,8 @@ export const TORNEOS: Torneo[] = [
     pozo: "-",
     costoInscripcion: "$8.000",
     aliasTransferencia: "copapadel.sprody",
+    ciudad: "Rosario",
+    direccion: "Complejo Pádel Park - Av. Pellegrini 2400",
     partidosPendientes: [],
     equipos: [],
   },
@@ -182,6 +192,8 @@ export const TORNEOS: Torneo[] = [
     estado: "Finalizado",
     jugadores: 90,
     pozo: "$900.000",
+    ciudad: "Baradero",
+    direccion: "Club Atlético Baradero - San Martín 450",
     partidosPendientes: [],
     equipos: [
       { id: "la-catedral-2025", nombre: "La Catedral", puntos: 32, jugadores: ["Tomás Ríos", "Nico Paz"] },

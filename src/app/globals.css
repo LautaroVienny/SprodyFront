@@ -680,6 +680,23 @@ select.login-input option { background: var(--carbon-2); color: var(--offwhite);
 
 /* ---------- Backoffice: formulario (nuevo torneo) ---------- */
 .bo-form { max-width: 480px; display: flex; flex-direction: column; gap: 1.4rem; }
+.bo-form-wide {
+  max-width: 960px;
+  width: 100%;
+}
+.bo-form-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.4rem 1.75rem;
+}
+@media (min-width: 768px) {
+  .bo-form-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.bo-field-full {
+  grid-column: 1 / -1;
+}
 .bo-field { display: block; }
 .bo-field label {
   display: block;
@@ -731,6 +748,16 @@ select.bo-input {
 .bo-segmented button[aria-pressed="true"] { background: var(--lima); color: var(--carbon); }
 
 .bo-form-actions { display: flex; flex-direction: column; gap: .75rem; margin-top: .5rem; }
+.bo-form-wide .bo-form-actions {
+  flex-direction: row;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  max-width: 480px;
+  margin-left: auto;
+  margin-right: auto;
+  margin-top: 1rem;
+}
 
 .btn-outline-dark {
   background: var(--blanco);
@@ -1476,8 +1503,26 @@ select.bo-input {
 }
 .jg-card:hover { border-color: var(--carbon); transform: translateY(-2px); box-shadow: 0 10px 24px rgba(15, 17, 19, .08); }
 .jg-card-top { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.jg-card-top-info {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .jg-card-top-actions { display: flex; align-items: center; gap: .5rem; }
-.jg-card-deporte { font-size: .7rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--suave-claro); }
+.jg-card-deporte { font-size: .7rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--suave-claro); flex-shrink: 0; }
+.jg-card-sep { font-size: .8rem; font-weight: 700; color: var(--gris); }
+.jg-card-ciudad {
+  font-size: .72rem;
+  font-weight: 700;
+  color: var(--carbon);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 .jg-fav-btn {
   display: inline-flex;
@@ -1550,6 +1595,18 @@ select.bo-input {
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 100%;
+}
+.jg-card-direccion-item {
+  align-items: flex-start;
+  gap: .4rem;
+}
+.jg-card-direccion {
+  font-size: .78rem;
+  font-weight: 600;
+  color: var(--carbon);
+  text-align: right;
+  line-height: 1.35;
+  word-break: break-word;
 }
 .jg-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 1rem; padding-bottom: 1.5rem; }
 .jg-section-title { font-size: 1.15rem; margin-bottom: 1rem; }

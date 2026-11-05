@@ -1,28 +1,39 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
 import GuestHeader from "@/components/GuestHeader";
-import { TORNEOS, esVisibleParaInvitados, type EstadoTorneo } from "@/data/torneos";
-
-function pillClase(estado: EstadoTorneo) {
-  if (estado === "En curso") return "bo-pill bo-pill-lima";
-  if (estado === "Finalizado") return "bo-pill bo-pill-dark";
-  return "bo-pill";
-}
+import TorneoCard from "@/components/TorneoCard";
+import { TORNEOS, esVisibleParaInvitados } from "@/data/torneos";
 
 export default function TorneosInvitadoPage() {
-  const router = useRouter();
   const [busqueda, setBusqueda] = useState("");
+  const [ciudadSeleccionada, setCiudadSeleccionada] = useState("Todas");
+
+  // Lista de ciudades disponibles entre los torneos visibles para invitados
+  const ciudadesDisponibles = useMemo(() => {
+    const set = new Set<string>();
+    TORNEOS.filter(esVisibleParaInvitados).forEach((t) => {
+      if (t.ciudad) set.add(t.ciudad);
+    });
+    return ["Todas", ...Array.from(set).sort((a, b) => a.localeCompare(b))];
+  }, []);
 
   // Un invitado solo ve torneos públicos que ya arrancaron o ya terminaron
   // (los "Próximos" todavía no tienen equipos ni fixture para mostrar).
   const visibles = useMemo(() => {
     const texto = busqueda.trim().toLowerCase();
-    return TORNEOS.filter(
-      (t) => esVisibleParaInvitados(t) && (texto === "" || t.nombre.toLowerCase().includes(texto))
-    );
-  }, [busqueda]);
+    return TORNEOS.filter((t) => {
+      if (!esVisibleParaInvitados(t)) return false;
+      const coincideTexto =
+        texto === "" ||
+        t.nombre.toLowerCase().includes(texto) ||
+        t.deporte.toLowerCase().includes(texto) ||
+        (t.ciudad && t.ciudad.toLowerCase().includes(texto));
+      const coincideCiudad =
+        ciudadSeleccionada === "Todas" || t.ciudad === ciudadSeleccionada;
+      return coincideTexto && coincideCiudad;
+    });
+  }, [busqueda, ciudadSeleccionada]);
 
   return (
     <div className="bo-page">
@@ -33,11 +44,7 @@ export default function TorneosInvitadoPage() {
           <h1>Torneos públicos</h1>
         </div>
 
-        <div className="bo-filter-row">
-          <p className="bo-empty-note" style={{ margin: 0 }}>
-            Entrá a un torneo para ver sus equipos, el fixture y la tabla de posiciones.
-          </p>
-
+        <div className="bo-filter-row" style={{ marginBottom: "1.25rem" }}>
           <div className="bo-search">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <circle cx="11" cy="11" r="7" />
@@ -47,53 +54,52 @@ export default function TorneosInvitadoPage() {
               type="search"
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
-              placeholder="Buscar torneo…"
-              aria-label="Buscar torneo"
+              placeholder="Buscar por nombre, deporte…"
+              aria-label="Buscar torneos"
             />
+          </div>
+
+          <div style={{ display: "flex", alignItems: "center", gap: ".5rem" }}>
+            <label htmlFor="filtro-ciudad-invitado" className="bo-muted" style={{ fontSize: ".85rem", fontWeight: 600 }}>
+              Ciudad:
+            </label>
+            <select
+              id="filtro-ciudad-invitado"
+              className="bo-input bo-select-pill"
+              value={ciudadSeleccionada}
+              onChange={(e) => setCiudadSeleccionada(e.target.value)}
+              aria-label="Filtrar por ciudad"
+            >
+              {ciudadesDisponibles.map((c) => (
+                <option key={c} value={c}>
+                  {c === "Todas" ? "Todas las ciudades" : c}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
 
-        <section className="bo-card">
-          <div className="bo-table-wrap">
-            <table className="bo-table">
-              <thead>
-                <tr>
-                  <th>Nombre</th>
-                  <th>Deporte</th>
-                  <th>Estado</th>
-                  <th>Jugadores</th>
-                </tr>
-              </thead>
-              <tbody>
-                {visibles.map((t) => (
-                  <tr
-                    key={t.id}
-                    className="bo-row-clickable"
-                    tabIndex={0}
-                    onClick={() => router.push(`/invitado/torneos/${t.id}`)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") router.push(`/invitado/torneos/${t.id}`);
-                    }}
-                  >
-                    <td>{t.nombre}</td>
-                    <td>{t.deporte}</td>
-                    <td>
-                      <span className={pillClase(t.estado)}>{t.estado}</span>
-                    </td>
-                    <td>{t.jugadores}</td>
-                  </tr>
-                ))}
-                {visibles.length === 0 && (
-                  <tr>
-                    <td colSpan={4} className="bo-table-empty">
-                      No hay torneos públicos que coincidan con la búsqueda.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+        {visibles.length > 0 ? (
+          <div className="jg-card-grid">
+            {visibles.map((t) => (
+              <TorneoCard
+                key={t.id}
+                torneo={t}
+                href={`/invitado/torneos/${t.id}`}
+                ocultarPago
+                ocultarFavorito
+                ocultarPozo
+                ocultarCierre
+              />
+            ))}
           </div>
-        </section>
+        ) : (
+          <section className="bo-card">
+            <p className="bo-empty-note" style={{ padding: "1rem 0" }}>
+              No hay torneos públicos que coincidan con la búsqueda o ciudad seleccionada.
+            </p>
+          </section>
+        )}
       </main>
     </div>
   );
