@@ -61,6 +61,28 @@ export function puntosDe(resultado: ResultadoPronostico | null): number {
   return 0;
 }
 
+// ---------- Favoritos ----------
+const favoritos: string[] = [];
+
+export function getFavoritos(): string[] {
+  return [...favoritos];
+}
+
+export function esFavorito(torneoId: string): boolean {
+  return favoritos.includes(torneoId);
+}
+
+export function toggleFavorito(torneoId: string): boolean {
+  const idx = favoritos.indexOf(torneoId);
+  if (idx >= 0) {
+    favoritos.splice(idx, 1);
+    return false;
+  } else {
+    favoritos.push(torneoId);
+    return true;
+  }
+}
+
 // ---------- Inscripciones ----------
 const inscripciones: string[] = ["torneo-inicial-baradero-2026", "champions-league"];
 

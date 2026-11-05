@@ -52,6 +52,10 @@ export type Torneo = {
   /** Cantidad de ganadores premiados configurados por el admin (1, 2 o 3). */
   cantidadGanadores?: 1 | 2 | 3;
   publico?: boolean;
+  /** Valor/costo de la inscripción al torneo (ej: "$5.000"). */
+  costoInscripcion?: string;
+  /** Alias bancario o de billetera virtual para transferir la inscripción (ej: "torneo.sprody.mp"). */
+  aliasTransferencia?: string;
 };
 
 export function esVisibleParaInvitados(torneo: Torneo): boolean {
@@ -66,6 +70,8 @@ export const TORNEOS: Torneo[] = [
     estado: "En curso",
     jugadores: 97,
     pozo: "$1.000.000",
+    costoInscripcion: "$10.000",
+    aliasTransferencia: "torneo.baradero.mp",
     cantidadGanadores: 3,
     partidosPendientes: [
       { partido: "La Catedral vs La Estación", fecha: "Sáb 17 · 14:00" },
@@ -149,6 +155,8 @@ export const TORNEOS: Torneo[] = [
     estado: "En curso",
     jugadores: 50,
     pozo: "$555.000",
+    costoInscripcion: "$15.000",
+    aliasTransferencia: "champions.sprody.mp",
     partidosPendientes: [{ partido: "Real Madrid vs Man City", fecha: "Mar 20 · 21:00" }],
     equipos: [
       { id: "real-madrid", nombre: "Real Madrid", puntos: 24, jugadores: ["J. Bellingham", "V. Júnior", "F. Valverde"] },
@@ -162,6 +170,8 @@ export const TORNEOS: Torneo[] = [
     estado: "Próximo",
     jugadores: 0,
     pozo: "-",
+    costoInscripcion: "$8.000",
+    aliasTransferencia: "copapadel.sprody",
     partidosPendientes: [],
     equipos: [],
   },

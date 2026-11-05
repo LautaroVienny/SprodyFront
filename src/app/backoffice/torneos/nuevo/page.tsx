@@ -16,6 +16,8 @@ export default function NuevoTorneoPage() {
   const [puntuacion, setPuntuacion] = useState("Clásica");
   const [cierre, setCierre] = useState("30 min antes del arranque");
   const [premios, setPremios] = useState("Solo al primero");
+  const [costoInscripcion, setCostoInscripcion] = useState("");
+  const [aliasTransferencia, setAliasTransferencia] = useState("");
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -122,6 +124,36 @@ export default function NuevoTorneoPage() {
               <option>Primero y segundo</option>
               <option>Primero, segundo y tercero</option>
             </select>
+          </div>
+
+          <div className="bo-field">
+            <label htmlFor="t-costo">Valor de la inscripción</label>
+            <input
+              id="t-costo"
+              className="bo-input"
+              type="text"
+              value={costoInscripcion}
+              onChange={(e) => setCostoInscripcion(e.target.value)}
+              placeholder="Ej: $5.000 o Gratis"
+            />
+            <p className="bo-field-hint">
+              Monto que debe abonar cada jugador para participar del torneo.
+            </p>
+          </div>
+
+          <div className="bo-field">
+            <label htmlFor="t-alias">Alias de transferencia</label>
+            <input
+              id="t-alias"
+              className="bo-input"
+              type="text"
+              value={aliasTransferencia}
+              onChange={(e) => setAliasTransferencia(e.target.value)}
+              placeholder="Ej: torneo.sprody.mp"
+            />
+            <p className="bo-field-hint">
+              Alias bancario o CVU donde los jugadores deben transferir el dinero.
+            </p>
           </div>
 
           <div className="bo-form-actions">

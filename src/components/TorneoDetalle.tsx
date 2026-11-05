@@ -285,9 +285,7 @@ export default function TorneoDetalle({ id }: { id: string }) {
   }
 
   // Ranking de predicciones
-  const [cantidadGanadores, setCantidadGanadores] = useState<1 | 2 | 3>(
-    torneo?.cantidadGanadores ?? 3
-  );
+  const cantidadGanadores: 1 | 2 | 3 = torneo?.cantidadGanadores ?? 3;
   const [rankingPredicciones] = useState<UsuarioPrediccion[]>(PREDICCIONES_MOCK);
   const [perfilUsuarioAbierto, setPerfilUsuarioAbierto] = useState<UsuarioPrediccion | null>(null);
 
@@ -1192,16 +1190,25 @@ export default function TorneoDetalle({ id }: { id: string }) {
                 <span className="bo-muted" style={{ fontSize: ".82rem", fontWeight: 600 }}>
                   Premios configurados:
                 </span>
-                <select
-                  className="bo-input bo-select-pill"
-                  value={cantidadGanadores}
-                  onChange={(e) => setCantidadGanadores(Number(e.target.value) as 1 | 2 | 3)}
-                  aria-label="Cantidad de ganadores premiados"
+                <span
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    padding: ".35rem .85rem",
+                    borderRadius: "999px",
+                    border: "1.5px solid var(--gris)",
+                    background: "var(--offwhite)",
+                    fontWeight: 700,
+                    fontSize: ".82rem",
+                    color: "var(--carbon)",
+                  }}
                 >
-                  <option value={1}>1 ganador</option>
-                  <option value={2}>2 ganadores</option>
-                  <option value={3}>3 ganadores</option>
-                </select>
+                  {cantidadGanadores === 1
+                    ? "Solo al primero (1 ganador)"
+                    : cantidadGanadores === 2
+                    ? "Primero y segundo (2 ganadores)"
+                    : "Primero, segundo y tercero (3 ganadores)"}
+                </span>
               </div>
             </div>
 

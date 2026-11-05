@@ -1227,18 +1227,33 @@ select.bo-input {
   white-space: nowrap;
 }
 .resultado-editar-btn {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  min-height: 32px;
+  padding: 0 .75rem;
+  border-radius: 999px;
   border: 1.5px solid var(--gris);
   background: var(--blanco);
   color: var(--carbon);
+  font: 700 .78rem "Montserrat", sans-serif;
   cursor: pointer;
+  transition: all .15s ease;
 }
-.resultado-editar-btn:hover { background: var(--offwhite); }
-.resultado-editar-btn svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.resultado-editar-btn:hover {
+  background: var(--carbon);
+  color: var(--blanco);
+  border-color: var(--carbon);
+}
+.resultado-editar-btn svg {
+  width: 14px;
+  height: 14px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 
 .resultado-goleadores-pick {
   display: flex;
@@ -1442,13 +1457,13 @@ select.bo-input {
    ========================================================== */
 
 /* ---------- Tarjetas de torneo ---------- */
-.jg-card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1.1rem; }
+.jg-card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 1.25rem; }
 .jg-card {
   display: flex;
   flex-direction: column;
   gap: .6rem;
   width: 100%;
-  padding: 1.25rem 1.35rem;
+  padding: 1.35rem 1.45rem;
   background: var(--blanco);
   border: 1.5px solid var(--gris);
   border-radius: 18px;
@@ -1461,12 +1476,81 @@ select.bo-input {
 }
 .jg-card:hover { border-color: var(--carbon); transform: translateY(-2px); box-shadow: 0 10px 24px rgba(15, 17, 19, .08); }
 .jg-card-top { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.jg-card-top-actions { display: flex; align-items: center; gap: .5rem; }
 .jg-card-deporte { font-size: .7rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--suave-claro); }
+
+.jg-fav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  border: 1px solid var(--gris);
+  background: var(--blanco);
+  color: var(--suave-claro);
+  cursor: pointer;
+  padding: 0;
+  transition: transform .15s, color .15s, border-color .15s, background-color .15s;
+}
+.jg-fav-btn:hover {
+  color: #f59e0b;
+  border-color: #f59e0b;
+  transform: scale(1.1);
+  background: rgba(245, 158, 11, .08);
+}
+.jg-fav-btn-active {
+  color: #f59e0b;
+  border-color: #f59e0b;
+  background: rgba(245, 158, 11, .12);
+}
+.jg-fav-icon {
+  width: 17px;
+  height: 17px;
+  display: block;
+}
+
 .jg-card-title { font-size: 1.05rem; }
 .jg-card-proximo { margin: 0; font-size: .85rem; color: var(--suave-claro); display: flex; flex-direction: column; gap: .15rem; }
 .jg-card-cierre { font-weight: 700; color: var(--carbon); }
 .jg-card-bottom { margin-top: auto; padding-top: .6rem; border-top: 1px solid var(--gris); display: flex; justify-content: space-between; align-items: center; font-size: .85rem; }
 .jg-card-destacado { background: var(--carbon); color: var(--lima); font-weight: 800; font-size: .78rem; padding: .25rem .7rem; border-radius: 999px; }
+.jg-card-pago {
+  display: flex;
+  flex-direction: column;
+  gap: .35rem;
+  padding: .55rem .75rem;
+  background: var(--offwhite);
+  border-radius: 10px;
+  font-size: .8rem;
+}
+.jg-card-pago-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .5rem;
+  min-width: 0;
+}
+.jg-card-pago-label {
+  color: var(--suave-claro);
+  font-weight: 600;
+  flex-shrink: 0;
+}
+.jg-card-alias {
+  font-family: monospace;
+  font-size: .78rem;
+  font-weight: 700;
+  background: var(--blanco);
+  border: 1px solid var(--gris);
+  padding: .15rem .45rem;
+  border-radius: 6px;
+  color: var(--carbon);
+  user-select: all;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
 .jg-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 1rem; padding-bottom: 1.5rem; }
 .jg-section-title { font-size: 1.15rem; margin-bottom: 1rem; }
 
