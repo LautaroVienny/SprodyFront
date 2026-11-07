@@ -180,7 +180,7 @@ export default function JugadorTorneoDetalle({ id }: { id: string }) {
     <>
       <main className="bo-content wrap torneo-detalle-content">
         <p className="bo-breadcrumb">
-          <EnlaceCompleto>Torneos</EnlaceCompleto> / <strong>{torneo.nombre}</strong>
+          <EnlaceCompleto className="bo-breadcrumb-back">← Torneos</EnlaceCompleto>
         </p>
 
         <div className="torneo-head">
@@ -495,10 +495,6 @@ export default function JugadorTorneoDetalle({ id }: { id: string }) {
             </div>
           </section>
         )}
-
-        <EnlaceCompleto className="btn btn-outline-dark" style={{ marginTop: ".5rem" }}>
-          Volver a mis torneos
-        </EnlaceCompleto>
       </main>
 
       {/* Dock inferior idéntico al admin, supervisor e invitado */}

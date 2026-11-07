@@ -134,15 +134,15 @@ export default function TorneoDetalleInvitado({ id }: { id: string }) {
           {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- navegación completa (no soft-nav) a propósito: evita que el tab quede "pegado" al volver a entrar (mismo problema que en el backoffice). */}
           <a
             href="/invitado/torneos"
+            className="bo-breadcrumb-back"
             onClick={(e) => {
               e.preventDefault();
               // eslint-disable-next-line @next/next/no-location-assign-relative-destination
               window.location.href = "/invitado/torneos";
             }}
           >
-            Torneos
-          </a>{" "}
-          / <strong>{torneo.nombre}</strong>
+            ← Torneos
+          </a>
         </p>
 
         <div className="torneo-head">
@@ -329,20 +329,6 @@ export default function TorneoDetalleInvitado({ id }: { id: string }) {
             </div>
           </section>
         )}
-
-        {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- navegación completa (no soft-nav), por el mismo motivo que la breadcrumb de arriba. */}
-        <a
-          href="/invitado/torneos"
-          className="btn btn-outline-dark"
-          style={{ marginTop: ".5rem" }}
-          onClick={(e) => {
-            e.preventDefault();
-            // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-            window.location.href = "/invitado/torneos";
-          }}
-        >
-          Volver al listado
-        </a>
       </main>
 
       <nav className="torneo-dock" aria-label="Secciones del torneo">

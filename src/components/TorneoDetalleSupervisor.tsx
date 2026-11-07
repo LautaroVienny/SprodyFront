@@ -102,7 +102,7 @@ export default function TorneoDetalleSupervisor({ id }: { id: string }) {
     <>
       <main className="bo-content wrap torneo-detalle-content">
         <p className="bo-breadcrumb">
-          <EnlaceCompleto>Torneos</EnlaceCompleto> / <strong>{torneo.nombre}</strong>
+          <EnlaceCompleto className="bo-breadcrumb-back">← Torneos</EnlaceCompleto>
         </p>
 
         <div className="torneo-head">
@@ -173,10 +173,6 @@ export default function TorneoDetalleSupervisor({ id }: { id: string }) {
         {tab === "Fixture" && <FixtureTorneo fixture={fixture} equipos={equipos} />}
         {tab === "Resultados" && <ResultadosTorneo fixture={fixture} equipos={equipos} onGuardar={guardarResultado} />}
         {tab === "Tabla de posiciones" && <TablaPosicionesTorneo equipos={equipos} fixture={fixture} />}
-
-        <EnlaceCompleto className="btn btn-outline-dark" style={{ marginTop: ".5rem" }}>
-          Volver al inicio
-        </EnlaceCompleto>
       </main>
 
       <nav className="torneo-dock" aria-label="Secciones del torneo">
