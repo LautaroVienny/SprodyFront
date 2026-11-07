@@ -6,6 +6,7 @@ import JugadorHeader from "@/components/JugadorHeader";
 import TorneoCard from "@/components/TorneoCard";
 import { CloseIcon, SearchIcon } from "@/components/BackofficeIcons";
 import type { Torneo } from "@/data/torneos";
+import { useAccesoJugador } from "@/lib/jugador-auth";
 import {
   estaInscripto,
   inscribirEnTorneo,
@@ -16,6 +17,7 @@ import {
 
 export default function ExplorarTorneosPage() {
   const router = useRouter();
+  const acceso = useAccesoJugador();
   const [busqueda, setBusqueda] = useState("");
   const [ciudadSeleccionada, setCiudadSeleccionada] = useState("Todas");
   const [torneoAbierto, setTorneoAbierto] = useState<Torneo | null>(null);
@@ -51,6 +53,8 @@ export default function ExplorarTorneosPage() {
 
   const proximos = torneoAbierto ? partidosDe(torneoAbierto).filter((p) => !p.jugado) : [];
   const yaInscripto = torneoAbierto ? estaInscripto(torneoAbierto.id) : false;
+
+  if (acceso.estado !== "ok") return null;
 
   return (
     <div className="bo-page">

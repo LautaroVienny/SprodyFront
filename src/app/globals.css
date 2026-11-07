@@ -1750,3 +1750,102 @@ select.bo-input {
 
 /* Código de verificación */
 .login-input-codigo { text-align: center; font-size: 1.4rem; font-weight: 700; letter-spacing: .5em; padding-left: 1.2em; }
+
+/* ---------- Paginación ---------- */
+.bo-paginacion-wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--borde-tabla, #eaeaea);
+}
+
+.bo-paginacion-info {
+  font-size: 0.88rem;
+  color: var(--suave-oscuro);
+}
+
+.bo-paginacion-info strong {
+  color: var(--carbon);
+  font-weight: 700;
+}
+
+.bo-paginacion-controles {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.bo-paginacion-btn {
+  padding: 0.35rem 0.75rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.bo-paginacion-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.bo-paginacion-numeros {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.bo-paginacion-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.bo-paginacion-puntos {
+  color: var(--suave-oscuro);
+  font-size: 0.88rem;
+  padding: 0 0.2rem;
+}
+
+.bo-paginacion-num {
+  border: 1px solid transparent;
+  background: transparent;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 0.4rem;
+  border-radius: 6px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--carbon);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+}
+
+.bo-paginacion-num:hover:not(.activo) {
+  background: var(--offwhite, #f4f4f4);
+  border-color: #ddd;
+}
+
+.bo-paginacion-num.activo {
+  background: var(--carbon);
+  color: #fff;
+  border-color: var(--carbon);
+}
+
+/* Breadcrumb enlace de retorno */
+.bo-breadcrumb-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  transition: color 0.15s ease;
+}
+
+.bo-breadcrumb-back:hover {
+  color: var(--carbon) !important;
+}

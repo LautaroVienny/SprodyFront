@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { getTorneo, type PartidoFixture, type Torneo } from "@/data/torneos";
 import {
@@ -14,6 +14,7 @@ import {
   type Pronostico,
 } from "@/data/jugador";
 import { pillClase } from "@/lib/estado-torneo";
+import { useAccesoJugador } from "@/lib/jugador-auth";
 import FixtureTorneo from "@/components/FixtureTorneo";
 import TablaPosicionesTorneo from "@/components/TablaPosicionesTorneo";
 import Escudo from "@/components/Escudo";
@@ -67,6 +68,7 @@ function EnlaceCompleto({
 }
 
 export default function JugadorTorneoDetalle({ id }: { id: string }) {
+  const acceso = useAccesoJugador();
   const torneo = getTorneo(id);
 
   const router = useRouter();
@@ -74,6 +76,11 @@ export default function JugadorTorneoDetalle({ id }: { id: string }) {
   const searchParams = useSearchParams();
 
   const [tab, setTabState] = useState<TabId>(() => tabDesdeParam(searchParams.get("tab")));
+
+  useEffect(() => {
+    const tabParam = searchParams.get("tab");
+    setTabState(tabDesdeParam(tabParam));
+  }, [id, searchParams]);
   const [inscripto, setInscripto] = useState(() => estaInscripto(id));
 
   // Pronósticos ya confirmados (partidoId -> Pronostico)
@@ -102,6 +109,8 @@ export default function JugadorTorneoDetalle({ id }: { id: string }) {
     () => (torneo ? rankingDe(torneo, pronosticos) : []),
     [torneo, pronosticos, inscripto]
   );
+
+  if (acceso.estado !== "ok") return null;
 
   if (!torneo) {
     return (

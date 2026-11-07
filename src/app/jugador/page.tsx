@@ -31,6 +31,7 @@ function StarIcon({ filled }: { filled: boolean }) {
 }
 
 export default function MisTorneosPage() {
+  const acceso = useAccesoJugador();
   const [busqueda, setBusqueda] = useState("");
   const [ciudadSeleccionada, setCiudadSeleccionada] = useState("Todas");
   const [priorizarFavoritos, setPriorizarFavoritos] = useState(false);
@@ -71,6 +72,8 @@ export default function MisTorneosPage() {
     return filtrados;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [busqueda, ciudadSeleccionada, priorizarFavoritos, torneosBase]);
+
+  if (acceso.estado !== "ok") return null;
 
   return (
     <div className="bo-page">

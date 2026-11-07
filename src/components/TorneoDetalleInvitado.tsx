@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { getTorneo, type Equipo, type Goleador } from "@/data/torneos";
 import { calcularTablaPosiciones } from "@/lib/posiciones";
@@ -56,6 +56,11 @@ export default function TorneoDetalleInvitado({ id }: { id: string }) {
   // que, si volvés al listado y volvés a entrar, siempre arranque fresco
   // (ver nota de la navegación "dura" más abajo).
   const [tab, setTabState] = useState<TabId>(() => tabDesdeParam(searchParams.get("tab")));
+
+  useEffect(() => {
+    const tabParam = searchParams.get("tab");
+    setTabState(tabDesdeParam(tabParam));
+  }, [id, searchParams]);
 
   function setTab(t: TabId) {
     setTabState(t);

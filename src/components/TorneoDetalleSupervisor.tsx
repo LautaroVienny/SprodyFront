@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { getTorneo, type Fecha } from "@/data/torneos";
 import { useAccesoSupervisor } from "@/lib/supervisor";
@@ -50,6 +50,11 @@ export default function TorneoDetalleSupervisor({ id }: { id: string }) {
 
   const [tab, setTabState] = useState<TabId>(() => tabDesdeParam(searchParams.get("tab")));
   const [fixture, setFixture] = useState<Fecha[]>(torneo?.fixture ?? []);
+
+  useEffect(() => {
+    const tabParam = searchParams.get("tab");
+    setTabState(tabDesdeParam(tabParam));
+  }, [id, searchParams]);
 
   if (acceso.estado !== "ok") return null;
 

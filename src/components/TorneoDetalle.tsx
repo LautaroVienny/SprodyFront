@@ -9,6 +9,7 @@ import { SUPERVISORES, type Supervisor } from "@/data/supervisores";
 import { TrashIcon } from "@/components/BackofficeIcons";
 import InscripcionesPendientes from "@/components/InscripcionesPendientes";
 import { calcularTablaPosiciones } from "@/lib/posiciones";
+import Paginacion from "@/components/Paginacion";
 
 const DIAS_SEMANA = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
 
@@ -141,10 +142,14 @@ export default function TorneoDetalle({ id }: { id: string }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
-  // El tab activo vive en la URL (?tab=equipos). Así, cuando volvés al listado y
-  // volvés a entrar al torneo (URL "limpia", sin ese parámetro), siempre arranca
-  // en Resumen en vez de quedarse pegado en el último tab que habías dejado abierto.
+  // El tab activo siempre arranca en la primera pestaña ("Resumen") al entrar al torneo
   const [tab, setTabState] = useState<TabId>(() => tabDesdeParam(searchParams.get("tab")));
+
+  // Si se entra a un torneo nuevo o se vuelve a entrar con URL limpia o sin tab, restablecer a Resumen
+  useEffect(() => {
+    const tabParam = searchParams.get("tab");
+    setTabState(tabDesdeParam(tabParam));
+  }, [id, searchParams]);
 
   function setTab(t: TabId) {
     setTabState(t);
@@ -170,6 +175,8 @@ export default function TorneoDetalle({ id }: { id: string }) {
     return Array.from(new Set(todosDeEquipos));
   });
   const [busquedaParticipante, setBusquedaParticipante] = useState("");
+  const [paginaParticipantes, setPaginaParticipantes] = useState(1);
+  const JUGADORES_POR_PAGINA = 10;
 
   // Modal + toast para eliminar participante
   const [jugadorAEliminar, setJugadorAEliminar] = useState<string | null>(null);
@@ -183,9 +190,21 @@ export default function TorneoDetalle({ id }: { id: string }) {
 
   const participantesFiltrados = useMemo(() => {
     const q = busquedaParticipante.trim().toLowerCase();
-    if (!q) return participantes;
-    return participantes.filter((p) => p.toLowerCase().includes(q));
+    const filtrados = q ? participantes.filter((p) => p.toLowerCase().includes(q)) : [...participantes];
+    return filtrados.sort((a, b) => a.localeCompare(b, "es", { sensitivity: "base" }));
   }, [busquedaParticipante, participantes]);
+
+  // Al cambiar la búsqueda, reseteamos automáticamente la página a 1
+  function handleCambioBusqueda(valor: string) {
+    setBusquedaParticipante(valor);
+    setPaginaParticipantes(1);
+  }
+
+  const totalPaginasParticipantes = Math.ceil(participantesFiltrados.length / JUGADORES_POR_PAGINA) || 1;
+  const participantesPaginados = useMemo(() => {
+    const inicio = (paginaParticipantes - 1) * JUGADORES_POR_PAGINA;
+    return participantesFiltrados.slice(inicio, inicio + JUGADORES_POR_PAGINA);
+  }, [participantesFiltrados, paginaParticipantes]);
 
   function confirmarEliminarParticipante() {
     if (!jugadorAEliminar) return;
@@ -236,6 +255,15 @@ export default function TorneoDetalle({ id }: { id: string }) {
   const tablaPosiciones = useMemo(() => {
     return calcularTablaPosiciones(equipos, fixture);
   }, [equipos, fixture]);
+  // Listado de equipos ordenados alfabéticamente por nombre
+  const equiposOrdenados = useMemo(() => {
+    return [...equipos].sort((a, b) => a.nombre.localeCompare(b.nombre, "es", { sensitivity: "base" }));
+  }, [equipos]);
+
+  // Fixture ordenado con las fechas más recientes/altas primero (ej: Fecha 20 arriba, Fecha 1 abajo)
+  const fixtureOrdenado = useMemo(() => {
+    return [...fixture].sort((a, b) => b.numero - a.numero);
+  }, [fixture]);
   // Supervisores asignados a este torneo
   const [todosSupervisores, setTodosSupervisores] = useState<Supervisor[]>(SUPERVISORES);
   const [modalAsignarSupervisor, setModalAsignarSupervisor] = useState(false);
@@ -405,7 +433,9 @@ export default function TorneoDetalle({ id }: { id: string }) {
   function abrirNuevoPartido() {
     setPlLocalId("");
     setPlVisitanteId("");
-    setPlFechaNum(fixture.length > 0 ? String(fixture[0].numero) : "nueva");
+    // Por defecto sugerir la última fecha creada (la más alta) o "nueva"
+    const ultimaFecha = fixture.length > 0 ? Math.max(...fixture.map((f) => f.numero)) : null;
+    setPlFechaNum(ultimaFecha !== null ? String(ultimaFecha) : "nueva");
     setPlDatetime("");
     setPlError(null);
     setModalPartidoAbierto(true);
@@ -540,7 +570,9 @@ export default function TorneoDetalle({ id }: { id: string }) {
     <>
       <main className="bo-content wrap torneo-detalle-content">
         <p className="bo-breadcrumb">
-          <Link href="/backoffice/torneos">Torneos</Link> / <strong>{torneo.nombre}</strong>
+          <Link href="/backoffice/torneos" className="bo-breadcrumb-back">
+            ← Torneos
+          </Link>
         </p>
 
         <div className="torneo-head">
@@ -613,7 +645,7 @@ export default function TorneoDetalle({ id }: { id: string }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {equipos.map((eq) => (
+                  {equiposOrdenados.map((eq) => (
                     <tr key={eq.id}>
                       <td>
                         <div className="bo-team-cell">
@@ -664,7 +696,7 @@ export default function TorneoDetalle({ id }: { id: string }) {
             </div>
 
             <div className="fixture-content">
-              {fixture.map((fecha) => (
+              {fixtureOrdenado.map((fecha) => (
                 <div key={fecha.numero} className="fixture-fecha">
                   <div className="fixture-fecha-head">Fecha {fecha.numero}</div>
 
@@ -752,7 +784,7 @@ export default function TorneoDetalle({ id }: { id: string }) {
             </div>
 
             <div className="fixture-content">
-              {fixture.map((fecha) => (
+              {fixtureOrdenado.map((fecha) => (
                 <div key={fecha.numero} className="fixture-fecha">
                   <div className="fixture-fecha-head">Fecha {fecha.numero}</div>
 
@@ -1014,13 +1046,13 @@ export default function TorneoDetalle({ id }: { id: string }) {
           placeholder="Buscar jugador"
           className="bo-input participantes-search"
           value={busquedaParticipante}
-          onChange={(e) => setBusquedaParticipante(e.target.value)}
+          onChange={(e) => handleCambioBusqueda(e.target.value)}
         />
       </div>
       <div className="bo-table-wrap">
         <table className="bo-table participantes-table">
           <tbody>
-            {participantesFiltrados.map((nombre) => (
+            {participantesPaginados.map((nombre) => (
               <tr key={nombre}>
                 <td style={{ fontWeight: 600 }}>{nombre}</td>
                 <td className="bo-table-action">
@@ -1048,6 +1080,14 @@ export default function TorneoDetalle({ id }: { id: string }) {
           </tbody>
         </table>
       </div>
+
+      <Paginacion
+        paginaActual={paginaParticipantes}
+        totalPaginas={totalPaginasParticipantes}
+        totalElementos={participantesFiltrados.length}
+        porPagina={JUGADORES_POR_PAGINA}
+        onCambiarPagina={(pag) => setPaginaParticipantes(pag)}
+      />
     </section>
   </>
 )}
@@ -1239,14 +1279,6 @@ export default function TorneoDetalle({ id }: { id: string }) {
             </div>
           </section>
         )}
-
-        <Link
-          href="/backoffice/torneos"
-          className="btn btn-outline-dark"
-          style={{ marginTop: ".5rem" }}
-        >
-          Volver al inicio
-        </Link>
       </main>
 
       <nav className="torneo-dock" aria-label="Secciones del torneo">

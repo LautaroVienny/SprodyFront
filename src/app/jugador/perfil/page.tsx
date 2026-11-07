@@ -2,6 +2,7 @@
 
 import JugadorHeader from "@/components/JugadorHeader";
 import TorneoCard from "@/components/TorneoCard";
+import { useAccesoJugador } from "@/lib/jugador-auth";
 import {
   evaluarPronostico,
   getPronosticos,
@@ -13,6 +14,7 @@ import {
 } from "@/data/jugador";
 
 export default function MiPerfilPage() {
+  const acceso = useAccesoJugador();
   const torneos = torneosInscriptos();
   const pronosticos = getPronosticos();
 
@@ -32,6 +34,8 @@ export default function MiPerfilPage() {
   const puntosTotales = evaluados.reduce((total, e) => total + e.puntos, 0);
   const efectividad =
     evaluados.length > 0 ? Math.round((aciertos.length / evaluados.length) * 100) : 0;
+
+  if (acceso.estado !== "ok") return null;
 
   return (
     <div className="bo-page">
