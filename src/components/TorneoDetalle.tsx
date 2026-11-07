@@ -1,13 +1,14 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { getTorneo, type EstadoTorneo, type Equipo, type Fecha, type Goleador, type PartidoFixture } from "@/data/torneos";
+import { getTorneo, calcularPozo, type EstadoTorneo, type Equipo, type Fecha, type Goleador, type PartidoFixture, type PartidoPendiente } from "@/data/torneos";
 import { buscarJugadores, JUGADORES, type Jugador } from "@/data/jugadores";
 import { SUPERVISORES, type Supervisor } from "@/data/supervisores";
 import { TrashIcon } from "@/components/BackofficeIcons";
 import InscripcionesPendientes from "@/components/InscripcionesPendientes";
+import { calcularTablaPosiciones } from "@/lib/posiciones";
 
 const DIAS_SEMANA = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
 
@@ -163,24 +164,22 @@ export default function TorneoDetalle({ id }: { id: string }) {
 
   // Estado de jugadores inscriptos al torneo (participantes)
   const [participantes, setParticipantes] = useState<string[]>(() => {
-    // Si el torneo tiene jugadores cargados en equipos, los tomamos; si no, una muestra por defecto
+    // Solo mostramos jugadores que ya están asignados a equipos del torneo.
+    // Los torneos recién creados arrancan sin participantes; los acepta el admin manualmente.
     const todosDeEquipos = (torneo?.equipos ?? []).flatMap((e) => e.jugadores);
-    if (todosDeEquipos.length > 0) {
-      return Array.from(new Set(todosDeEquipos));
-    }
-    return [
-      "Lautaro Vienny",
-      "Juan Gomez",
-      "Matias Gonzalez",
-      "Lucas Medina",
-      "Ezequiel Soto",
-      "Tomas Rios",
-      "Nicolas Paz",
-      "Agustin Rolon",
-      "Franco Diaz",
-    ];
+    return Array.from(new Set(todosDeEquipos));
   });
   const [busquedaParticipante, setBusquedaParticipante] = useState("");
+
+  // Modal + toast para eliminar participante
+  const [jugadorAEliminar, setJugadorAEliminar] = useState<string | null>(null);
+  const [toastMensaje, setToastMensaje] = useState("");
+
+  useEffect(() => {
+    if (!toastMensaje) return;
+    const t = setTimeout(() => setToastMensaje(""), 3000);
+    return () => clearTimeout(t);
+  }, [toastMensaje]);
 
   const participantesFiltrados = useMemo(() => {
     const q = busquedaParticipante.trim().toLowerCase();
@@ -188,9 +187,9 @@ export default function TorneoDetalle({ id }: { id: string }) {
     return participantes.filter((p) => p.toLowerCase().includes(q));
   }, [busquedaParticipante, participantes]);
 
-  function eliminarParticipante(nombre: string) {
-    const ok = window.confirm(`¿Estás seguro de que querés eliminar a ${nombre} de este torneo?`);
-    if (!ok) return;
+  function confirmarEliminarParticipante() {
+    if (!jugadorAEliminar) return;
+    const nombre = jugadorAEliminar;
     setParticipantes((prev) => prev.filter((p) => p !== nombre));
     // También removemos al jugador de cualquier equipo del torneo
     setEquipos((prev) =>
@@ -199,49 +198,49 @@ export default function TorneoDetalle({ id }: { id: string }) {
         jugadores: eq.jugadores.filter((j) => j !== nombre),
       }))
     );
+    setJugadorAEliminar(null);
+    setToastMensaje("Jugador eliminado con éxito");
   }
 
-  // Tabla de posiciones calculada a partir de los partidos jugados y puntos de los equipos
-  const tablaPosiciones = useMemo(() => {
-    return equipos
-      .map((eq) => {
-        let pj = 0;
-        let gf = 0;
-        let gc = 0;
+  // Pozo dinámico calculado a partir del valor de inscripción y los participantes aceptados
+  const pozoCalculado = useMemo(() => {
+    return calcularPozo(torneo?.costoInscripcion, participantes.length);
+  }, [torneo?.costoInscripcion, participantes.length]);
 
-        fixture.forEach((f) => {
-          f.partidos.forEach((p) => {
-            if (!p.jugado || p.golesLocal === undefined || p.golesVisitante === undefined) return;
-            if (p.equipoLocalId === eq.id) {
-              pj += 1;
-              gf += p.golesLocal;
-              gc += p.golesVisitante;
-            } else if (p.equipoVisitanteId === eq.id) {
-              pj += 1;
-              gf += p.golesVisitante;
-              gc += p.golesLocal;
-            }
+  // Partidos pendientes de cargar resultado calculados dinámicamente a partir del fixture
+  const partidosPendientesCalculados = useMemo<PartidoPendiente[]>(() => {
+    const pendientes: PartidoPendiente[] = [];
+    fixture.forEach((f) => {
+      f.partidos.forEach((p) => {
+        if (!p.jugado) {
+          const l = equipos.find((e) => e.id === p.equipoLocalId)?.nombre ?? "Local";
+          const v = equipos.find((e) => e.id === p.equipoVisitanteId)?.nombre ?? "Visitante";
+          pendientes.push({
+            partido: `${l} vs ${v}`,
+            fecha: `${p.fecha} · ${p.hora}`,
           });
-        });
+        }
+      });
+    });
+    return pendientes;
+  }, [fixture, equipos]);
 
-        const dif = gf - gc;
-        return {
-          id: eq.id,
-          nombre: eq.nombre,
-          escudo: eq.escudo,
-          puntos: eq.puntos,
-          pj,
-          gf,
-          gc,
-          dif,
-        };
-      })
-      .sort((a, b) => b.puntos - a.puntos || b.dif - a.dif || b.gf - a.gf);
+  // Mantener actualizado el objeto torneo en memoria con la cantidad real, el pozo y los pendientes
+  useEffect(() => {
+    if (!torneo) return;
+    torneo.jugadores = participantes.length;
+    torneo.pozo = pozoCalculado;
+    torneo.partidosPendientes = partidosPendientesCalculados;
+  }, [torneo, participantes.length, pozoCalculado, partidosPendientesCalculados]);
+  // Tabla de posiciones calculada automáticamente en tiempo real a partir de los partidos jugados en el fixture
+  const tablaPosiciones = useMemo(() => {
+    return calcularTablaPosiciones(equipos, fixture);
   }, [equipos, fixture]);
   // Supervisores asignados a este torneo
   const [todosSupervisores, setTodosSupervisores] = useState<Supervisor[]>(SUPERVISORES);
   const [modalAsignarSupervisor, setModalAsignarSupervisor] = useState(false);
   const [supervisorSeleccionadoId, setSupervisorSeleccionadoId] = useState("");
+  const [supervisorADesasignar, setSupervisorADesasignar] = useState<Supervisor | null>(null);
 
   const supervisoresDelTorneo = useMemo(() => {
     return todosSupervisores.filter((s) => s.torneosIds.includes(torneo?.id ?? ""));
@@ -270,18 +269,19 @@ export default function TorneoDetalle({ id }: { id: string }) {
   }
 
   function desasignarSupervisor(s: Supervisor) {
-    if (!torneo) return;
-    const ok = window.confirm(
-      `¿Seguro que querés quitar a "${s.nombre}" como supervisor de este torneo?`
-    );
-    if (!ok) return;
+    setSupervisorADesasignar(s);
+  }
+
+  function confirmarDesasignarSupervisor() {
+    if (!torneo || !supervisorADesasignar) return;
     setTodosSupervisores((prev) =>
       prev.map((item) =>
-        item.id === s.id
+        item.id === supervisorADesasignar.id
           ? { ...item, torneosIds: item.torneosIds.filter((tId) => tId !== torneo.id) }
           : item
       )
     );
+    setSupervisorADesasignar(null);
   }
 
   // Ranking de predicciones
@@ -495,16 +495,21 @@ export default function TorneoDetalle({ id }: { id: string }) {
       ...b.golesAsignadosVisitante.map((jugador) => ({ jugador, equipoId: p.equipoVisitanteId })),
     ];
 
-    setFixture((prev) =>
-      prev.map((f) => ({
+    setFixture((prev) => {
+      const nueva = prev.map((f) => ({
         ...f,
         partidos: f.partidos.map((pp) =>
           pp.id === p.id
             ? { ...pp, jugado: true, golesLocal: nLocal, golesVisitante: nVisitante, goleadores }
             : pp
         ),
-      }))
-    );
+      }));
+      if (torneo) {
+        torneo.fixture = nueva;
+      }
+      return nueva;
+    });
+    setToastMensaje("Resultado guardado con éxito");
     // TODO: conectar con el backend real para guardar el resultado.
     setBorradores((prev) => {
       const copia = { ...prev };
@@ -535,22 +540,7 @@ export default function TorneoDetalle({ id }: { id: string }) {
     <>
       <main className="bo-content wrap torneo-detalle-content">
         <p className="bo-breadcrumb">
-          {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- navegación completa (no soft-nav) a propósito, ver comentario de abajo. */}
-          <a
-            href="/backoffice/torneos"
-            onClick={(e) => {
-              // Navegación completa (no soft-nav) a propósito: el router de Next cachea
-              // esta página al salir y, al volver a entrar, el tab quedaba "pegado" al
-              // último que habías dejado abierto en vez de arrancar en Resumen. Forzar un
-              // page load real evita ese cacheo y garantiza que siempre arranque fresco.
-              e.preventDefault();
-              // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-              window.location.href = "/backoffice/torneos";
-            }}
-          >
-            Torneos
-          </a>{" "}
-          / <strong>{torneo.nombre}</strong>
+          <Link href="/backoffice/torneos">Torneos</Link> / <strong>{torneo.nombre}</strong>
         </p>
 
         <div className="torneo-head">
@@ -562,15 +552,15 @@ export default function TorneoDetalle({ id }: { id: string }) {
           <>
             <div className="bo-kpi-row">
               <div className="bo-kpi">
-                <span className="bo-kpi-number">{torneo.partidosPendientes.length}</span>
+                <span className="bo-kpi-number">{partidosPendientesCalculados.length}</span>
                 <span className="bo-kpi-label">Partidos sin resultado cargado</span>
               </div>
               <div className="bo-kpi">
-                <span className="bo-kpi-number">{torneo.pozo}</span>
+                <span className="bo-kpi-number">{pozoCalculado}</span>
                 <span className="bo-kpi-label">Pozo total</span>
               </div>
               <div className="bo-kpi">
-                <span className="bo-kpi-number">{torneo.jugadores}</span>
+                <span className="bo-kpi-number">{participantes.length}</span>
                 <span className="bo-kpi-label">Jugadores</span>
               </div>
             </div>
@@ -586,13 +576,13 @@ export default function TorneoDetalle({ id }: { id: string }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {torneo.partidosPendientes.map((p, i) => (
+                    {partidosPendientesCalculados.map((p, i) => (
                       <tr key={i}>
                         <td>{p.partido}</td>
                         <td>{p.fecha}</td>
                       </tr>
                     ))}
-                    {torneo.partidosPendientes.length === 0 && (
+                    {partidosPendientesCalculados.length === 0 && (
                       <tr>
                         <td colSpan={2} className="bo-table-empty">
                           No hay partidos pendientes de cargar.
@@ -602,28 +592,6 @@ export default function TorneoDetalle({ id }: { id: string }) {
                   </tbody>
                 </table>
               </div>
-            </section>
-
-            <section className="bo-card bo-danger-zone">
-              <h2>Eliminar torneo</h2>
-              <p>
-                Esta acción no se puede deshacer. Se van a borrar todos los partidos, resultados y
-                pronósticos cargados de este torneo.
-              </p>
-              <button
-                type="button"
-                className="btn btn-danger"
-                onClick={() => {
-                  const ok = window.confirm(
-                    `¿Seguro que querés eliminar "${torneo.nombre}"? Esta acción no se puede deshacer.`
-                  );
-                  if (ok) {
-                    // TODO: conectar con el backend real para eliminar el torneo.
-                  }
-                }}
-              >
-                Eliminar torneo
-              </button>
             </section>
           </>
         )}
@@ -1034,6 +1002,7 @@ export default function TorneoDetalle({ id }: { id: string }) {
       onAceptar={(ins) => {
         const nombre = `${ins.nombre} ${ins.apellido}`;
         setParticipantes((prev) => (prev.includes(nombre) ? prev : [...prev, nombre]));
+        setToastMensaje(`Inscripción de ${nombre} aceptada`);
       }}
     />
 
@@ -1060,7 +1029,7 @@ export default function TorneoDetalle({ id }: { id: string }) {
                     className="bo-icon-btn bo-icon-btn-danger"
                     aria-label={`Eliminar a ${nombre}`}
                     title="Eliminar"
-                    onClick={() => eliminarParticipante(nombre)}
+                    onClick={() => setJugadorAEliminar(nombre)}
                   >
                     <TrashIcon />
                   </button>
@@ -1271,20 +1240,13 @@ export default function TorneoDetalle({ id }: { id: string }) {
           </section>
         )}
 
-        {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- navegación completa (no soft-nav), por el mismo motivo que la breadcrumb de arriba. */}
-        <a
+        <Link
           href="/backoffice/torneos"
           className="btn btn-outline-dark"
           style={{ marginTop: ".5rem" }}
-          onClick={(e) => {
-            // Navegación completa (no soft-nav), por el mismo motivo que la breadcrumb de arriba.
-            e.preventDefault();
-            // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-            window.location.href = "/backoffice/torneos";
-          }}
         >
           Volver al inicio
-        </a>
+        </Link>
       </main>
 
       <nav className="torneo-dock" aria-label="Secciones del torneo">
@@ -1688,6 +1650,104 @@ export default function TorneoDetalle({ id }: { id: string }) {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Modal: confirmar eliminación de participante */}
+      {jugadorAEliminar && (
+        <div className="modal-overlay" onClick={() => setJugadorAEliminar(null)}>
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Eliminar participante"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              className="modal-close"
+              aria-label="Cerrar"
+              onClick={() => setJugadorAEliminar(null)}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+            <h3>Eliminar participante</h3>
+            <p>
+              ¿Estás seguro de que querés eliminar a <strong>{jugadorAEliminar}</strong> de este
+              torneo? Esta acción no se puede deshacer.
+            </p>
+            <div className="modal-form-actions">
+              <button
+                type="button"
+                className="btn btn-outline-dark"
+                onClick={() => setJugadorAEliminar(null)}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger"
+                onClick={confirmarEliminarParticipante}
+              >
+                Eliminar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: confirmar desasignación de supervisor */}
+      {supervisorADesasignar && (
+        <div className="modal-overlay" onClick={() => setSupervisorADesasignar(null)}>
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Quitar supervisor"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              className="modal-close"
+              aria-label="Cerrar"
+              onClick={() => setSupervisorADesasignar(null)}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+            <h3>Quitar supervisor</h3>
+            <p>
+              ¿Seguro que querés quitar a <strong>{supervisorADesasignar.nombre}</strong> como
+              supervisor de este torneo?
+            </p>
+            <div className="modal-form-actions">
+              <button
+                type="button"
+                className="btn btn-outline-dark"
+                onClick={() => setSupervisorADesasignar(null)}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger"
+                onClick={confirmarDesasignarSupervisor}
+              >
+                Quitar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Toast de confirmación */}
+      {toastMensaje && (
+        <div className="bo-toast" role="status" aria-live="polite">
+          <span className="bo-toast-icon">✓</span>
+          {toastMensaje}
         </div>
       )}
     </>

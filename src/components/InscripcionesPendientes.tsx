@@ -3,8 +3,7 @@
 import { useState } from "react";
 import { inscripcionesPendientes, type Inscripcion } from "@/data/inscripciones";
 
-// Tarjeta del admin con los jugadores que se inscribieron a un torneo y están
-// pendientes de pago. El admin confirma el pago y los acepta o los rechaza.
+
 export default function InscripcionesPendientes({
   torneoId,
   onAceptar,
@@ -23,7 +22,7 @@ export default function InscripcionesPendientes({
   }
 
   function aceptar(i: Inscripcion) {
-    // TODO: conectar con el backend real: marcar la inscripción como aceptada.
+    
     onAceptar?.({ ...i, estado: "Aceptada" });
     quitar(i.id);
   }
@@ -33,7 +32,7 @@ export default function InscripcionesPendientes({
       `¿Rechazar la inscripción de ${i.nombre} ${i.apellido}? Se va a quitar de la lista de pendientes.`
     );
     if (!ok) return;
-    // TODO: conectar con el backend real: marcar como rechazada (y avisar / devolver el pago si corresponde).
+    
     onRechazar?.({ ...i, estado: "Rechazada" });
     quitar(i.id);
   }

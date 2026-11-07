@@ -1,7 +1,7 @@
 import { useMemo, useSyncExternalStore } from "react";
 
 
-export type RolSesion = "admin" | "supervisor";
+export type RolSesion = "admin" | "supervisor" | "jugador";
 
 export type Sesion = {
   rol: RolSesion;
@@ -15,7 +15,9 @@ const EVENTO_SESION = "sprody:sesion-cambio";
 
 /** Pantalla a la que se envía a cada rol apenas inicia sesión. */
 export function rutaInicial(rol: RolSesion): string {
-  return rol === "supervisor" ? "/supervisor" : "/backoffice";
+  if (rol === "supervisor") return "/supervisor";
+  if (rol === "jugador") return "/jugador";
+  return "/backoffice";
 }
 
 export function guardarSesion(sesion: Sesion) {
@@ -58,7 +60,7 @@ function leerSesionCruda(): string | null {
 function esSesion(valor: unknown): valor is Sesion {
   if (typeof valor !== "object" || valor === null) return false;
   const s = valor as Partial<Sesion>;
-  return (s.rol === "admin" || s.rol === "supervisor") && typeof s.usuario === "string";
+  return (s.rol === "admin" || s.rol === "supervisor" || s.rol === "jugador") && typeof s.usuario === "string";
 }
 
 /**

@@ -5,11 +5,11 @@ export type EstadoInscripcion = "Pendiente" | "Aceptada" | "Rechazada";
 export type Inscripcion = {
   id: string;
   torneoId: string;
-  /** Id del jugador en data/jugadores.ts (rol jugador). */
+  
   jugadorId: string;
   nombre: string;
   apellido: string;
-  /** Fecha en que se anotó, ya formateada para mostrar (dd/mm/aaaa). */
+  
   fechaInscripcion: string;
   estado: EstadoInscripcion;
 };

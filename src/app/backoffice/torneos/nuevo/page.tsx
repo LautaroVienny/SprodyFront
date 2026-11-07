@@ -4,6 +4,15 @@ import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import BackofficeHeader from "@/components/BackofficeHeader";
+import { agregarTorneo, type Torneo } from "@/data/torneos";
+import {
+  MAX_LONGITUD_ALIAS,
+  MAX_LONGITUD_CIUDAD,
+  MAX_LONGITUD_COSTO,
+  MAX_LONGITUD_DIRECCION,
+  MAX_LONGITUD_NOMBRE_TORNEO,
+  sanitizarTexto,
+} from "@/lib/validaciones";
 
 type Visibilidad = "publico" | "privado";
 
@@ -20,12 +29,64 @@ export default function NuevoTorneoPage() {
   const [aliasTransferencia, setAliasTransferencia] = useState("");
   const [ciudad, setCiudad] = useState("");
   const [direccion, setDireccion] = useState("");
+  const [error, setError] = useState("");
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    // TODO: conectar con el backend real de creación de torneos. Por ahora
-    // vuelve directo al listado para poder ver el flujo completo.
-    router.push("/backoffice/torneos");
+
+    // Sanitización exhaustiva de campos de texto
+    const nombreLimpio = sanitizarTexto(nombre, MAX_LONGITUD_NOMBRE_TORNEO);
+    const ciudadLimpia = sanitizarTexto(ciudad, MAX_LONGITUD_CIUDAD);
+    const direccionLimpia = sanitizarTexto(direccion, MAX_LONGITUD_DIRECCION);
+    const costoLimpio = sanitizarTexto(costoInscripcion, MAX_LONGITUD_COSTO);
+    const aliasLimpio = sanitizarTexto(aliasTransferencia, MAX_LONGITUD_ALIAS);
+
+    if (!nombreLimpio) {
+      setError("El nombre del torneo es obligatorio.");
+      return;
+    }
+
+    if (nombreLimpio.length > MAX_LONGITUD_NOMBRE_TORNEO) {
+      setError(`El nombre no puede superar los ${MAX_LONGITUD_NOMBRE_TORNEO} caracteres.`);
+      return;
+    }
+
+    // Convertir opción de premios a cantidadGanadores (1, 2 o 3)
+    let cantidadGanadores: 1 | 2 | 3 = 1;
+    if (premios === "Primero y segundo") {
+      cantidadGanadores = 2;
+    } else if (premios === "Primero, segundo y tercero") {
+      cantidadGanadores = 3;
+    }
+
+    // Generar un ID descriptivo y único a partir del nombre
+    const baseSlug = nombreLimpio
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "");
+    const id = `${baseSlug || "torneo"}-${Date.now().toString().slice(-4)}`;
+
+    const nuevoTorneo: Torneo = {
+      id,
+      nombre: nombreLimpio,
+      deporte,
+      estado: "Próximo",
+      jugadores: 0,
+      pozo: "-",
+      publico: visibilidad === "publico",
+      costoInscripcion: costoLimpio || undefined,
+      aliasTransferencia: aliasLimpio || undefined,
+      ciudad: ciudadLimpia || undefined,
+      direccion: direccionLimpia || undefined,
+      cantidadGanadores,
+      partidosPendientes: [],
+      equipos: [],
+    };
+
+    agregarTorneo(nuevoTorneo);
+    router.push("/backoffice/torneos?creado=1");
   }
 
   return (
@@ -37,6 +98,12 @@ export default function NuevoTorneoPage() {
           <Link href="/backoffice/torneos">Torneos</Link> / <strong>Nuevo torneo</strong>
         </p>
 
+        {error && (
+          <div className="login-error" role="alert" style={{ marginBottom: "1.5rem" }}>
+            {error}
+          </div>
+        )}
+
         <form className="bo-form bo-form-wide" onSubmit={handleSubmit}>
           <div className="bo-form-grid">
             <div className="bo-field">
@@ -46,10 +113,17 @@ export default function NuevoTorneoPage() {
                 className="bo-input"
                 type="text"
                 value={nombre}
-                onChange={(e) => setNombre(e.target.value)}
+                onChange={(e) => {
+                  setNombre(e.target.value.slice(0, MAX_LONGITUD_NOMBRE_TORNEO));
+                  if (error) setError("");
+                }}
+                maxLength={MAX_LONGITUD_NOMBRE_TORNEO}
                 placeholder="Ej: Torneo Clausura 2026"
                 required
               />
+              <p className="bo-field-hint">
+                Máximo {MAX_LONGITUD_NOMBRE_TORNEO} caracteres ({nombre.length}/{MAX_LONGITUD_NOMBRE_TORNEO}).
+              </p>
             </div>
 
             <div className="bo-field">
@@ -74,11 +148,12 @@ export default function NuevoTorneoPage() {
                 className="bo-input"
                 type="text"
                 value={ciudad}
-                onChange={(e) => setCiudad(e.target.value)}
+                onChange={(e) => setCiudad(e.target.value.slice(0, MAX_LONGITUD_CIUDAD))}
+                maxLength={MAX_LONGITUD_CIUDAD}
                 placeholder="Ej: Baradero, San Pedro, CABA…"
               />
               <p className="bo-field-hint">
-                Ciudad o localidad donde se va a disputar el torneo.
+                Ciudad o localidad donde se va a disputar el torneo (máx. {MAX_LONGITUD_CIUDAD}).
               </p>
             </div>
 
@@ -89,11 +164,12 @@ export default function NuevoTorneoPage() {
                 className="bo-input"
                 type="text"
                 value={direccion}
-                onChange={(e) => setDireccion(e.target.value)}
+                onChange={(e) => setDireccion(e.target.value.slice(0, MAX_LONGITUD_DIRECCION))}
+                maxLength={MAX_LONGITUD_DIRECCION}
                 placeholder="Ej: Complejo La Cantera - San Martín 450"
               />
               <p className="bo-field-hint">
-                Nombre del predio deportivo o dirección exacta.
+                Nombre del predio deportivo o dirección exacta (máx. {MAX_LONGITUD_DIRECCION}).
               </p>
             </div>
 
@@ -166,11 +242,12 @@ export default function NuevoTorneoPage() {
                 className="bo-input"
                 type="text"
                 value={costoInscripcion}
-                onChange={(e) => setCostoInscripcion(e.target.value)}
+                onChange={(e) => setCostoInscripcion(e.target.value.slice(0, MAX_LONGITUD_COSTO))}
+                maxLength={MAX_LONGITUD_COSTO}
                 placeholder="Ej: $5.000 o Gratis"
               />
               <p className="bo-field-hint">
-                Monto que debe abonar cada jugador para participar del torneo.
+                Monto que debe abonar cada jugador para participar del torneo (máx. {MAX_LONGITUD_COSTO}).
               </p>
             </div>
 
@@ -181,11 +258,12 @@ export default function NuevoTorneoPage() {
                 className="bo-input"
                 type="text"
                 value={aliasTransferencia}
-                onChange={(e) => setAliasTransferencia(e.target.value)}
+                onChange={(e) => setAliasTransferencia(e.target.value.slice(0, MAX_LONGITUD_ALIAS))}
+                maxLength={MAX_LONGITUD_ALIAS}
                 placeholder="Ej: torneo.sprody.mp"
               />
               <p className="bo-field-hint">
-                Alias bancario o CVU donde los jugadores deben transferir el dinero.
+                Alias bancario o CVU donde los jugadores deben transferir el dinero (máx. {MAX_LONGITUD_ALIAS}).
               </p>
             </div>
           </div>

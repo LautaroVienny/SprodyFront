@@ -1469,6 +1469,42 @@ select.bo-input {
 .bo-success-note button:hover { background: rgba(15, 17, 19, .1); }
 .bo-success-note svg { width: 14px; height: 14px; fill: none; stroke: var(--carbon); stroke-width: 2.2; stroke-linecap: round; }
 
+/* Toast flotante que desaparece solo */
+.bo-toast {
+  position: fixed;
+  bottom: 2rem;
+  right: 2rem;
+  z-index: 999;
+  display: flex;
+  align-items: center;
+  gap: .8rem;
+  padding: .9rem 1.4rem;
+  border-radius: 12px;
+  background: var(--carbon);
+  color: var(--blanco);
+  font-size: .92rem;
+  font-weight: 600;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .25);
+  animation: boToastIn .25s ease-out;
+  border-left: 4px solid var(--lima);
+}
+.bo-toast-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--lima);
+  color: var(--carbon);
+  font-size: .8rem;
+  font-weight: 800;
+  flex: none;
+}
+@keyframes boToastIn {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 
 /* Corrige la lista de torneos con casillas (Supervisores): no hereda el estilo de los títulos de campo */
 .bo-fieldset label.bo-check-row {

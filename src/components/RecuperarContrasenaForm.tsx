@@ -26,11 +26,6 @@ export default function RecuperarContrasenaForm() {
     }
 
     setError("");
-    // TODO: conectar con el backend: generar un código de un solo uso con
-    // vencimiento, guardarlo (hasheado) y enviarlo por mail. Por seguridad,
-    // la respuesta es siempre la misma exista o no el email, así no se puede
-    // averiguar qué mails están registrados.
-    router.push("/verificar-codigo");
   }
 
   return (

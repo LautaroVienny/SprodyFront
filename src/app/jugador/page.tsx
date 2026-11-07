@@ -11,6 +11,7 @@ import {
   puntosDelJugadorEn,
   torneosInscriptos,
 } from "@/data/jugador";
+import { useAccesoJugador } from "@/lib/jugador-auth";
 
 function StarIcon({ filled }: { filled: boolean }) {
   return (

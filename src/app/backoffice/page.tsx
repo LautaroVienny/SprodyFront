@@ -1,38 +1,22 @@
-import type { Metadata } from "next";
+"use client";
+
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import BackofficeHeader from "@/components/BackofficeHeader";
-
-export const metadata: Metadata = {
-  title: "Dashboard · Backoffice Sprody",
-  description: "Resumen de torneos, partidos pendientes y accesos rápidos del organizador.",
-};
-
-const partidosPendientes = [
-  {
-    torneo: "Torneo Inicial Baradero 2026",
-    partido: "La Catedral vs La Estación",
-    fecha: "Sáb 17 · 14:00",
-  },
-  {
-    torneo: "Torneo Inicial Baradero 2026",
-    partido: "Boca Juniors vs River Plate",
-    fecha: "Sáb 17 · 18:00",
-  },
-  {
-    torneo: "Torneo Inicial Baradero 2026",
-    partido: "Aston Birra vs Lanús",
-    fecha: "Dom 18 · 14:00",
-  },
-];
-
-const misTorneos = [
-  { nombre: "Torneo Inicial Baradero 2026", deporte: "Fútbol", estado: "En curso" as const, jugadores: 97 },
-  { nombre: "Champions League", deporte: "Fútbol", estado: "En curso" as const, jugadores: 50 },
-  { nombre: "Copa Pádel", deporte: "Pádel", estado: "Próximo" as const, jugadores: 12 },
-];
+import { TORNEOS } from "@/data/torneos";
 
 export default function BackofficeDashboardPage() {
-  const torneosActivos = misTorneos.filter((t) => t.estado === "En curso").length;
+  const router = useRouter();
+
+  const torneosActivos = TORNEOS.filter((t) => t.estado === "En curso").length;
+
+  const partidosPendientes = TORNEOS.flatMap((t) =>
+    t.partidosPendientes.map((p) => ({ torneoId: t.id, torneoNombre: t.nombre, ...p }))
+  );
+
+  function irATorneo(id: string) {
+    router.push(`/backoffice/torneos/${id}`);
+  }
 
   return (
     <div className="bo-page">
@@ -72,12 +56,19 @@ export default function BackofficeDashboardPage() {
               </thead>
               <tbody>
                 {partidosPendientes.map((p, i) => (
-                  <tr key={i}>
-                    <td>{p.torneo}</td>
+                  <tr key={i} className="bo-row-clickable" onClick={() => irATorneo(p.torneoId)}>
+                    <td>{p.torneoNombre}</td>
                     <td>{p.partido}</td>
                     <td>{p.fecha}</td>
                   </tr>
                 ))}
+                {partidosPendientes.length === 0 && (
+                  <tr>
+                    <td colSpan={3} className="bo-table-empty">
+                      No hay partidos pendientes de cargar.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
@@ -96,8 +87,8 @@ export default function BackofficeDashboardPage() {
                 </tr>
               </thead>
               <tbody>
-                {misTorneos.map((t) => (
-                  <tr key={t.nombre}>
+                {TORNEOS.map((t) => (
+                  <tr key={t.id} className="bo-row-clickable" onClick={() => irATorneo(t.id)}>
                     <td>{t.nombre}</td>
                     <td>{t.deporte}</td>
                     <td>

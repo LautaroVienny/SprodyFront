@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import BackofficeHeader from "@/components/BackofficeHeader";
 import { CloseIcon, EditIcon, PlusIcon, SearchIcon, TrashIcon } from "@/components/BackofficeIcons";
 import { buscarSupervisores, SUPERVISORES, type Supervisor } from "@/data/supervisores";
@@ -25,7 +25,17 @@ function nombreTorneo(id: string): string {
 export default function SupervisoresPage() {
   const [supervisores, setSupervisores] = useState<Supervisor[]>(SUPERVISORES);
   const [busqueda, setBusqueda] = useState("");
-  const [aviso, setAviso] = useState("");
+  const [toastMensaje, setToastMensaje] = useState("");
+  const [supervisorAEliminar, setSupervisorAEliminar] = useState<Supervisor | null>(null);
+
+  // El toast flotante desaparece solo después de 3 segundos
+  useEffect(() => {
+    if (!toastMensaje) return;
+    const timer = setTimeout(() => {
+      setToastMensaje("");
+    }, 3000);
+    return () => clearTimeout(timer);
+  }, [toastMensaje]);
 
   // Modal de "Crear supervisor" / "Editar supervisor" (comparten el mismo formulario).
   const [modoFormulario, setModoFormulario] = useState<ModoFormulario | null>(null);
@@ -104,27 +114,25 @@ export default function SupervisoresPage() {
       setSupervisores((prev) =>
         prev.map((s) => (s.id === supervisorEditandoId ? { ...s, ...datos } : s))
       );
-      setAviso(`Se guardaron los cambios de ${datos.nombre}.`);
+      setToastMensaje("Cambios guardados con éxito");
     } else {
       // TODO: conectar con el backend real para crear el supervisor y enviarle
       // el link de activación de un solo uso por email (ver HU06 / HU12).
       setSupervisores((prev) => [...prev, { id: `supervisor-${Date.now()}`, ...datos }]);
-      setAviso(
-        `Supervisor creado. Le enviamos a ${datos.email} un link para que cree su contraseña.`
-      );
+      setToastMensaje("Supervisor creado con éxito");
     }
     cerrarFormulario();
   }
 
-  function eliminarSupervisor(s: Supervisor) {
-    const ok = window.confirm(
-      `¿Seguro que querés eliminar a ${s.nombre}? Ya no va a poder cargar resultados.`
-    );
-    if (ok) {
-      // TODO: conectar con el backend real para eliminar el supervisor.
-      setSupervisores((prev) => prev.filter((x) => x.id !== s.id));
-      setAviso(`Se eliminó a ${s.nombre}.`);
-    }
+  function abrirEliminar(s: Supervisor) {
+    setSupervisorAEliminar(s);
+  }
+
+  function confirmarEliminar() {
+    if (!supervisorAEliminar) return;
+    setSupervisores((prev) => prev.filter((x) => x.id !== supervisorAEliminar.id));
+    setToastMensaje(`Se eliminó a ${supervisorAEliminar.nombre}`);
+    setSupervisorAEliminar(null);
   }
 
   return (
@@ -139,15 +147,6 @@ export default function SupervisoresPage() {
             Nuevo supervisor
           </button>
         </div>
-
-        {aviso && (
-          <div className="bo-success-note" role="status">
-            <span>{aviso}</span>
-            <button type="button" aria-label="Cerrar aviso" onClick={() => setAviso("")}>
-              <CloseIcon />
-            </button>
-          </div>
-        )}
 
         <div className="bo-filter-row">
           <div className="bo-search">
@@ -201,7 +200,7 @@ export default function SupervisoresPage() {
                           className="bo-icon-btn bo-icon-btn-danger"
                           aria-label={`Eliminar a ${s.nombre}`}
                           title="Eliminar"
-                          onClick={() => eliminarSupervisor(s)}
+                          onClick={() => abrirEliminar(s)}
                         >
                           <TrashIcon />
                         </button>
@@ -308,6 +307,57 @@ export default function SupervisoresPage() {
               </div>
             </form>
           </div>
+        </div>
+      )}
+      {/* Pop-up de confirmación para eliminar supervisor */}
+      {supervisorAEliminar && (
+        <div className="modal-overlay" onClick={() => setSupervisorAEliminar(null)}>
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Confirmar eliminación"
+            onClick={(e) => e.stopPropagation()}
+            style={{ maxWidth: 440 }}
+          >
+            <button
+              type="button"
+              className="modal-close"
+              aria-label="Cerrar"
+              onClick={() => setSupervisorAEliminar(null)}
+            >
+              <CloseIcon />
+            </button>
+
+            <h3>¿Eliminar supervisor?</h3>
+            <p style={{ fontSize: ".92rem", color: "var(--suave-claro)", marginBottom: "1.4rem" }}>
+              ¿Estás seguro de que querés eliminar a <strong>{supervisorAEliminar.nombre}</strong>? Ya no podrá acceder al sistema ni cargar resultados de partidos.
+            </p>
+
+            <div className="modal-form-actions">
+              <button
+                type="button"
+                className="btn btn-outline-dark"
+                onClick={() => setSupervisorAEliminar(null)}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger"
+                onClick={confirmarEliminar}
+              >
+                Sí, eliminar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Toast flotante */}
+      {toastMensaje && (
+        <div className="bo-toast" role="status" aria-live="polite">
+          <span className="bo-toast-icon">✓</span>
+          <span>{toastMensaje}</span>
         </div>
       )}
     </div>

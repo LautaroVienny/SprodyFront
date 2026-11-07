@@ -11,6 +11,7 @@ export type CuentaMock = {
 export const CUENTAS_MOCK: CuentaMock[] = [
   { usuario: "admin", password: "123", rol: "admin" },
   { usuario: "super", password: "123", rol: "supervisor", supervisorId: "s1" },
+  { usuario: "jugador", password: "123", rol: "jugador" },
 ];
 
 export function autenticarMock(usuario: string, password: string): CuentaMock | null {

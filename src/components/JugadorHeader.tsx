@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { cerrarSesion } from "@/lib/sesion";
 
 // Menú superior de la parte del jugador (mismo estilo que el del backoffice).
 const navItems = [
@@ -20,10 +21,6 @@ function esActivo(pathname: string, href: string) {
 
 export default function JugadorHeader() {
   const pathname = usePathname();
-
-  function handleCerrarSesion() {
-    window.location.href = "/login";
-  }
 
   return (
     <header className="bo-topbar">
@@ -51,7 +48,7 @@ export default function JugadorHeader() {
             })}
           </nav>
 
-          <button type="button" className="bo-nav-link bo-nav-logout" onClick={handleCerrarSesion}>
+          <button type="button" className="bo-nav-link bo-nav-logout" onClick={cerrarSesion}>
             Cerrar sesión
           </button>
         </div>

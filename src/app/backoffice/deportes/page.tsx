@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import BackofficeHeader from "@/components/BackofficeHeader";
 import { CloseIcon, EditIcon, PlusIcon, TrashIcon } from "@/components/BackofficeIcons";
 import {
@@ -16,6 +16,18 @@ type ModoFormulario = "nuevo" | "editar";
 
 export default function DeportesPage() {
   const [deportes, setDeportes] = useState<Deporte[]>(DEPORTES);
+  const [deporteAEliminar, setDeporteAEliminar] = useState<Deporte | null>(null);
+  const [bloqueoEliminarMsg, setBloqueoEliminarMsg] = useState("");
+  const [toastMensaje, setToastMensaje] = useState("");
+
+  // El toast flotante desaparece solo a los 3 segundos
+  useEffect(() => {
+    if (!toastMensaje) return;
+    const timer = setTimeout(() => {
+      setToastMensaje("");
+    }, 3000);
+    return () => clearTimeout(timer);
+  }, [toastMensaje]);
 
   // Modal de "Crear deporte" / "Editar deporte" (comparten el mismo formulario).
   const [modoFormulario, setModoFormulario] = useState<ModoFormulario | null>(null);
@@ -70,6 +82,7 @@ export default function DeportesPage() {
           d.id === deporteEditandoId ? { ...d, nombre: nombreLimpio, tipoPuntuacion } : d
         )
       );
+      setToastMensaje("Cambios guardados con éxito");
     } else {
       // TODO: conectar con el backend real para crear el deporte.
       const nuevo: Deporte = {
@@ -78,25 +91,29 @@ export default function DeportesPage() {
         tipoPuntuacion,
       };
       setDeportes((prev) => [...prev, nuevo]);
+      setToastMensaje("Deporte creado con éxito");
     }
     cerrarFormulario();
   }
 
-  function eliminarDeporte(d: Deporte) {
-    // No se puede borrar un deporte que usan torneos existentes, para no romperlos.
+  function intentarEliminarDeporte(d: Deporte) {
     const asociados = torneosAsociadosDe(d.nombre);
     if (asociados > 0) {
-      window.alert(
+      setBloqueoEliminarMsg(
         `No se puede eliminar "${d.nombre}": hay ${asociados} torneo(s) que usan este deporte.`
       );
+      setDeporteAEliminar(d);
       return;
     }
+    setBloqueoEliminarMsg("");
+    setDeporteAEliminar(d);
+  }
 
-    const ok = window.confirm(`¿Seguro que querés eliminar el deporte "${d.nombre}"?`);
-    if (ok) {
-      // TODO: conectar con el backend real para eliminar el deporte.
-      setDeportes((prev) => prev.filter((x) => x.id !== d.id));
-    }
+  function confirmarEliminar() {
+    if (!deporteAEliminar) return;
+    setDeportes((prev) => prev.filter((x) => x.id !== deporteAEliminar.id));
+    setToastMensaje(`Se eliminó el deporte ${deporteAEliminar.nombre}`);
+    setDeporteAEliminar(null);
   }
 
   return (
@@ -145,7 +162,7 @@ export default function DeportesPage() {
                           className="bo-icon-btn bo-icon-btn-danger"
                           aria-label={`Eliminar ${d.nombre}`}
                           title="Eliminar"
-                          onClick={() => eliminarDeporte(d)}
+                          onClick={() => intentarEliminarDeporte(d)}
                         >
                           <TrashIcon />
                         </button>
@@ -227,6 +244,76 @@ export default function DeportesPage() {
               </div>
             </form>
           </div>
+        </div>
+      )}
+      {/* Pop-up modal de confirmación para eliminar deporte */}
+      {deporteAEliminar && (
+        <div className="modal-overlay" onClick={() => setDeporteAEliminar(null)}>
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Eliminar deporte"
+            onClick={(e) => e.stopPropagation()}
+            style={{ maxWidth: 440 }}
+          >
+            <button
+              type="button"
+              className="modal-close"
+              aria-label="Cerrar"
+              onClick={() => setDeporteAEliminar(null)}
+            >
+              <CloseIcon />
+            </button>
+
+            <h3>{bloqueoEliminarMsg ? "No se puede eliminar" : "¿Eliminar deporte?"}</h3>
+            
+            {bloqueoEliminarMsg ? (
+              <>
+                <p style={{ fontSize: ".92rem", color: "var(--suave-claro)", marginBottom: "1.4rem" }}>
+                  {bloqueoEliminarMsg}
+                </p>
+                <div className="modal-form-actions">
+                  <button
+                    type="button"
+                    className="btn btn-dark"
+                    onClick={() => setDeporteAEliminar(null)}
+                  >
+                    Entendido
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p style={{ fontSize: ".92rem", color: "var(--suave-claro)", marginBottom: "1.4rem" }}>
+                  ¿Estás seguro de que querés eliminar el deporte <strong>{deporteAEliminar.nombre}</strong>? Esta acción no se puede deshacer.
+                </p>
+                <div className="modal-form-actions">
+                  <button
+                    type="button"
+                    className="btn btn-outline-dark"
+                    onClick={() => setDeporteAEliminar(null)}
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-danger"
+                    onClick={confirmarEliminar}
+                  >
+                    Sí, eliminar
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+      {/* Toast flotante */}
+      {toastMensaje && (
+        <div className="bo-toast" role="status" aria-live="polite">
+          <span className="bo-toast-icon">✓</span>
+          <span>{toastMensaje}</span>
         </div>
       )}
     </div>

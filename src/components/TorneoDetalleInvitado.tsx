@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { getTorneo, type Equipo, type Goleador } from "@/data/torneos";
+import { calcularTablaPosiciones } from "@/lib/posiciones";
 
 function agruparGoleadores(goleadores: Goleador[], equipoId: string): [string, number][] {
   const delEquipo = goleadores.filter((g) => g.equipoId === equipoId);
@@ -73,45 +74,9 @@ export default function TorneoDetalleInvitado({ id }: { id: string }) {
   const equipos = useMemo(() => torneo?.equipos ?? [], [torneo]);
   const fixture = useMemo(() => torneo?.fixture ?? [], [torneo]);
 
-  // Misma lógica que en el backoffice: la tabla de posiciones se calcula a
-  // partir de los partidos jugados en el fixture, no es un dato cargado aparte.
-  // Este hook tiene que ir antes del "if (!torneo)" de abajo: los hooks de
-  // React no pueden llamarse condicionalmente ni después de un return.
+  // La tabla de posiciones se calcula a partir de los partidos jugados en el fixture en tiempo real
   const tablaPosiciones = useMemo(() => {
-    return equipos
-      .map((eq) => {
-        let pj = 0;
-        let gf = 0;
-        let gc = 0;
-
-        fixture.forEach((f) => {
-          f.partidos.forEach((p) => {
-            if (!p.jugado || p.golesLocal === undefined || p.golesVisitante === undefined) return;
-            if (p.equipoLocalId === eq.id) {
-              pj += 1;
-              gf += p.golesLocal;
-              gc += p.golesVisitante;
-            } else if (p.equipoVisitanteId === eq.id) {
-              pj += 1;
-              gf += p.golesVisitante;
-              gc += p.golesLocal;
-            }
-          });
-        });
-
-        const dif = gf - gc;
-        return {
-          id: eq.id,
-          nombre: eq.nombre,
-          escudo: eq.escudo,
-          puntos: eq.puntos,
-          pj,
-          gf,
-          gc,
-          dif,
-        };
-      })
-      .sort((a, b) => b.puntos - a.puntos || b.dif - a.dif || b.gf - a.gf);
+    return calcularTablaPosiciones(equipos, fixture);
   }, [equipos, fixture]);
 
   if (!torneo) {

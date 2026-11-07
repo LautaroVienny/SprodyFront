@@ -63,7 +63,7 @@ export type Torneo = {
 };
 
 export function esVisibleParaInvitados(torneo: Torneo): boolean {
-  return (torneo.publico ?? true) && torneo.estado !== "Próximo";
+  return (torneo.publico ?? true);
 }
 
 export const TORNEOS: Torneo[] = [
@@ -72,8 +72,8 @@ export const TORNEOS: Torneo[] = [
     nombre: "Torneo Inicial Baradero 2026",
     deporte: "Fútbol",
     estado: "En curso",
-    jugadores: 97,
-    pozo: "$1.000.000",
+    jugadores: 19,
+    pozo: "$190.000",
     costoInscripcion: "$10.000",
     aliasTransferencia: "torneo.baradero.mp",
     ciudad: "Baradero",
@@ -159,8 +159,8 @@ export const TORNEOS: Torneo[] = [
     nombre: "Champions League",
     deporte: "Fútbol",
     estado: "En curso",
-    jugadores: 50,
-    pozo: "$555.000",
+    jugadores: 5,
+    pozo: "$75.000",
     costoInscripcion: "$15.000",
     aliasTransferencia: "champions.sprody.mp",
     ciudad: "Buenos Aires",
@@ -190,8 +190,8 @@ export const TORNEOS: Torneo[] = [
     nombre: "Torneo Clausura 2025",
     deporte: "Fútbol",
     estado: "Finalizado",
-    jugadores: 90,
-    pozo: "$900.000",
+    jugadores: 4,
+    pozo: "-",
     ciudad: "Baradero",
     direccion: "Club Atlético Baradero - San Martín 450",
     partidosPendientes: [],
@@ -202,6 +202,92 @@ export const TORNEOS: Torneo[] = [
   },
 ];
 
+/**
+ * Parsea un monto de inscripción (ej: "$10.000", "10000", "Gratis", "Gratuito", "$ 5.000")
+ * y retorna el valor numérico. Si es 0 o no se puede parsear o dice gratis, devuelve 0.
+ */
+export function parsearMontoInscripcion(costo?: string): number {
+  if (!costo) return 0;
+  const normalizado = costo.trim().toLowerCase();
+  if (
+    normalizado === "gratis" ||
+    normalizado === "gratuito" ||
+    normalizado === "libre" ||
+    normalizado === "-" ||
+    normalizado === "$0" ||
+    normalizado === "0"
+  ) {
+    return 0;
+  }
+  // Extraer solo dígitos
+  const digitos = normalizado.replace(/\D/g, "");
+  if (!digitos) return 0;
+  return Number(digitos) || 0;
+}
+
+/**
+ * Calcula el pozo a partir del valor de inscripción y la cantidad de participantes aceptados.
+ * Pozo = participantes * costo.
+ * Si el torneo es gratuito o el resultado es 0, devuelve "-".
+ */
+export function calcularPozo(costo?: string, participantes: number = 0): string {
+  const monto = parsearMontoInscripcion(costo);
+  const total = monto * Math.max(0, participantes);
+  if (total <= 0) return "-";
+  return `$${total.toLocaleString("es-AR")}`;
+}
+
+/**
+ * Obtiene la lista única de participantes de un torneo (a partir de sus equipos).
+ */
+export function obtenerParticipantesTorneo(torneo?: Torneo | null): string[] {
+  if (!torneo) return [];
+  const todos = (torneo.equipos ?? []).flatMap((e) => e.jugadores ?? []);
+  return Array.from(new Set(todos));
+}
+
+/**
+ * Cantidad real de participantes de un torneo según sus equipos/jugadores aceptados.
+ */
+export function obtenerCantidadJugadores(torneo?: Torneo | null): number {
+  return obtenerParticipantesTorneo(torneo).length;
+}
+
 export function getTorneo(id: string): Torneo | undefined {
   return TORNEOS.find((t) => t.id === id);
 }
+
+/**
+ * Agrega un nuevo torneo a la lista en memoria.
+ */
+export function agregarTorneo(nuevo: Torneo) {
+  // Evitar duplicados por id si ya existiera
+  const idx = TORNEOS.findIndex((t) => t.id === nuevo.id);
+  if (idx >= 0) {
+    TORNEOS[idx] = nuevo;
+  } else {
+    // Insertamos al principio para que se vea reflejado inmediatamente en la lista
+    TORNEOS.unshift(nuevo);
+  }
+}
+
+/**
+ * Actualiza un torneo existente.
+ */
+export function actualizarTorneo(id: string, datos: Partial<Torneo>): boolean {
+  const t = TORNEOS.find((item) => item.id === id);
+  if (!t) return false;
+  Object.assign(t, datos);
+  return true;
+}
+
+/**
+ * Elimina un torneo de la lista.
+ */
+export function eliminarTorneo(id: string): boolean {
+  const idx = TORNEOS.findIndex((item) => item.id === id);
+  if (idx === -1) return false;
+  TORNEOS.splice(idx, 1);
+  return true;
+}
+
