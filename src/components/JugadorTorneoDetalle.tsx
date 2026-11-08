@@ -132,6 +132,9 @@ export default function JugadorTorneoDetalle({ id }: { id: string }) {
 
   const equipos = torneo.equipos;
   const fixture = torneo.fixture ?? [];
+  const fixtureOrdenado = useMemo(() => {
+    return [...fixture].sort((a, b) => b.numero - a.numero);
+  }, [fixture]);
   const premiados = torneo.cantidadGanadores ?? 1;
 
   function inscribirme() {
@@ -231,7 +234,7 @@ export default function JugadorTorneoDetalle({ id }: { id: string }) {
             </div>
 
             <div className="fixture-content">
-              {fixture.map((fecha) => (
+              {fixtureOrdenado.map((fecha) => (
                 <div key={fecha.numero} className="fixture-fecha">
                   <div className="fixture-fecha-head">Fecha {fecha.numero}</div>
 

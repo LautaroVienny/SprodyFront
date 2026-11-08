@@ -12,6 +12,7 @@ function agruparGoleadores(goleadores: Goleador[], equipoId: string): [string, n
 // Fixture de solo lectura (fechas, partidos, resultados y goleadores).
 export default function FixtureTorneo({ fixture, equipos }: { fixture: Fecha[]; equipos: Equipo[] }) {
   const equipoPorId = (id: string) => equipos.find((e) => e.id === id);
+  const fixtureOrdenado = [...fixture].sort((a, b) => b.numero - a.numero);
 
   return (
     <section className="bo-card fixture-card">
@@ -20,7 +21,7 @@ export default function FixtureTorneo({ fixture, equipos }: { fixture: Fecha[]; 
       </div>
 
       <div className="fixture-content">
-        {fixture.map((fecha) => (
+        {fixtureOrdenado.map((fecha) => (
           <div key={fecha.numero} className="fixture-fecha">
             <div className="fixture-fecha-head">Fecha {fecha.numero}</div>
 

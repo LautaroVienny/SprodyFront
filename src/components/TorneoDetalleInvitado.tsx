@@ -78,6 +78,9 @@ export default function TorneoDetalleInvitado({ id }: { id: string }) {
 
   const equipos = useMemo(() => torneo?.equipos ?? [], [torneo]);
   const fixture = useMemo(() => torneo?.fixture ?? [], [torneo]);
+  const fixtureOrdenado = useMemo(() => {
+    return [...fixture].sort((a, b) => b.numero - a.numero);
+  }, [fixture]);
 
   // La tabla de posiciones se calcula a partir de los partidos jugados en el fixture en tiempo real
   const tablaPosiciones = useMemo(() => {
@@ -202,7 +205,7 @@ export default function TorneoDetalleInvitado({ id }: { id: string }) {
             </div>
 
             <div className="fixture-content">
-              {fixture.map((fecha) => (
+              {fixtureOrdenado.map((fecha) => (
                 <div key={fecha.numero} className="fixture-fecha">
                   <div className="fixture-fecha-head">Fecha {fecha.numero}</div>
 

@@ -141,6 +141,7 @@ export default function ResultadosTorneo({
   }
 
   const soloDigitos = (v: string) => v.replace(/[^0-9]/g, "");
+  const fixtureOrdenado = [...fixture].sort((a, b) => b.numero - a.numero);
 
   return (
     <section className="bo-card fixture-card">
@@ -149,7 +150,7 @@ export default function ResultadosTorneo({
       </div>
 
       <div className="fixture-content">
-        {fixture.map((fecha) => (
+        {fixtureOrdenado.map((fecha) => (
           <div key={fecha.numero} className="fixture-fecha">
             <div className="fixture-fecha-head">Fecha {fecha.numero}</div>
 
