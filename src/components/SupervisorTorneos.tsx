@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { torneosDeSupervisor, useAccesoSupervisor } from "@/lib/supervisor";
-import { pillClase } from "@/lib/estado-torneo";
+import { pillClase, pillVisibilidad } from "@/lib/estado-torneo";
 import type { Torneo } from "@/data/torneos";
 
 type Filtro = "Todos" | "Activos" | "Próximos" | "Finalizados";
@@ -73,30 +73,37 @@ export default function SupervisorTorneos() {
               <tr>
                 <th>Nombre</th>
                 <th>Deporte</th>
+                <th>Tipo</th>
                 <th>Estado</th>
                 <th>Jugadores</th>
                 <th>Pozo</th>
               </tr>
             </thead>
             <tbody>
-              {visibles.map((t) => (
-                <tr
-                  key={t.id}
-                  className="bo-row-clickable"
-                  onClick={() => router.push(`/supervisor/torneos/${t.id}`)}
-                >
-                  <td>{t.nombre}</td>
-                  <td>{t.deporte}</td>
-                  <td>
-                    <span className={pillClase(t.estado)}>{t.estado}</span>
-                  </td>
-                  <td>{t.jugadores}</td>
-                  <td>{t.pozo}</td>
-                </tr>
-              ))}
+              {visibles.map((t) => {
+                const vis = pillVisibilidad(t.publico);
+                return (
+                  <tr
+                    key={t.id}
+                    className="bo-row-clickable"
+                    onClick={() => router.push(`/supervisor/torneos/${t.id}`)}
+                  >
+                    <td>{t.nombre}</td>
+                    <td>{t.deporte}</td>
+                    <td>
+                      <span className={vis.clase}>{vis.texto}</span>
+                    </td>
+                    <td>
+                      <span className={pillClase(t.estado)}>{t.estado}</span>
+                    </td>
+                    <td>{t.jugadores}</td>
+                    <td>{t.pozo}</td>
+                  </tr>
+                );
+              })}
               {visibles.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="bo-table-empty">
+                  <td colSpan={6} className="bo-table-empty">
                     {busqueda.trim() !== "" || filtro !== "Todos"
                       ? "No hay torneos que coincidan con la búsqueda."
                       : "Todavía no tenés torneos asignados."}

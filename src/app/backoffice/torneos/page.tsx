@@ -4,15 +4,17 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import BackofficeHeader from "@/components/BackofficeHeader";
-import { CloseIcon, EditIcon, TrashIcon } from "@/components/BackofficeIcons";
+import { CloseIcon, CopyIcon, EditIcon, TrashIcon } from "@/components/BackofficeIcons";
 import {
   actualizarTorneo,
   calcularPozo,
   eliminarTorneo,
+  obtenerLinkInvitacionTorneo,
   TORNEOS,
   type EstadoTorneo,
   type Torneo,
 } from "@/data/torneos";
+import { pillVisibilidad } from "@/lib/estado-torneo";
 import {
   MAX_LONGITUD_ALIAS,
   MAX_LONGITUD_CIUDAD,
@@ -94,6 +96,15 @@ function TorneosContenido() {
       (t) => coincideFiltro(t, filtro) && (texto === "" || t.nombre.toLowerCase().includes(texto))
     );
   }, [torneosList, filtro, busqueda]);
+
+  function copiarLink(t: Torneo, e: React.MouseEvent) {
+    e.stopPropagation();
+    const link = obtenerLinkInvitacionTorneo(t.id);
+    if (navigator?.clipboard?.writeText) {
+      navigator.clipboard.writeText(link).catch(() => {});
+    }
+    setToastMensaje("¡Link del torneo copiado al portapapeles!");
+  }
 
   function abrirEditar(t: Torneo, e: React.MouseEvent) {
     e.stopPropagation();
@@ -225,6 +236,7 @@ function TorneosContenido() {
                 <tr>
                   <th>Nombre</th>
                   <th>Deporte</th>
+                  <th>Tipo</th>
                   <th>Estado</th>
                   <th>Jugadores</th>
                   <th>Pozo</th>
@@ -232,46 +244,64 @@ function TorneosContenido() {
                 </tr>
               </thead>
               <tbody>
-                {visibles.map((t) => (
-                  <tr
-                    key={t.id}
-                    className="bo-row-clickable"
-                    onClick={() => router.push(`/backoffice/torneos/${t.id}`)}
-                  >
-                    <td>{t.nombre}</td>
-                    <td>{t.deporte}</td>
-                    <td>
-                      <span className={pillClase(t.estado)}>{t.estado}</span>
-                    </td>
-                    <td>{t.jugadores}</td>
-                    <td>{t.pozo}</td>
-                    <td className="bo-table-action">
-                      <div className="bo-table-action-group">
-                        <button
-                          type="button"
-                          className="bo-icon-btn"
-                          aria-label={`Editar torneo ${t.nombre}`}
-                          title="Editar torneo"
-                          onClick={(e) => abrirEditar(t, e)}
-                        >
-                          <EditIcon />
-                        </button>
-                        <button
-                          type="button"
-                          className="bo-icon-btn bo-icon-btn-danger"
-                          aria-label={`Eliminar torneo ${t.nombre}`}
-                          title="Eliminar torneo"
-                          onClick={(e) => abrirEliminar(t, e)}
-                        >
-                          <TrashIcon />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                {visibles.map((t) => {
+                  const vis = pillVisibilidad(t.publico);
+                  const esPrivado = !(t.publico ?? true);
+                  return (
+                    <tr
+                      key={t.id}
+                      className="bo-row-clickable"
+                      onClick={() => router.push(`/backoffice/torneos/${t.id}`)}
+                    >
+                      <td>{t.nombre}</td>
+                      <td>{t.deporte}</td>
+                      <td>
+                        <span className={vis.clase}>{vis.texto}</span>
+                      </td>
+                      <td>
+                        <span className={pillClase(t.estado)}>{t.estado}</span>
+                      </td>
+                      <td>{t.jugadores}</td>
+                      <td>{t.pozo}</td>
+                      <td className="bo-table-action">
+                        <div className="bo-table-action-group">
+                          {esPrivado && (
+                            <button
+                              type="button"
+                              className="bo-icon-btn"
+                              aria-label={`Copiar link de invitación del torneo ${t.nombre}`}
+                              title="Copiar link del torneo"
+                              onClick={(e) => copiarLink(t, e)}
+                            >
+                              <CopyIcon />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="bo-icon-btn"
+                            aria-label={`Editar torneo ${t.nombre}`}
+                            title="Editar torneo"
+                            onClick={(e) => abrirEditar(t, e)}
+                          >
+                            <EditIcon />
+                          </button>
+                          <button
+                            type="button"
+                            className="bo-icon-btn bo-icon-btn-danger"
+                            aria-label={`Eliminar torneo ${t.nombre}`}
+                            title="Eliminar torneo"
+                            onClick={(e) => abrirEliminar(t, e)}
+                          >
+                            <TrashIcon />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
                 {visibles.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="bo-table-empty">
+                    <td colSpan={7} className="bo-table-empty">
                       No hay torneos que coincidan con la búsqueda.
                     </td>
                   </tr>

@@ -2,9 +2,10 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
-import { getTorneo, type Fecha } from "@/data/torneos";
+import { getTorneo, obtenerLinkInvitacionTorneo, type Fecha } from "@/data/torneos";
 import { useAccesoSupervisor } from "@/lib/supervisor";
-import { pillClase } from "@/lib/estado-torneo";
+import { pillClase, pillVisibilidad } from "@/lib/estado-torneo";
+import { CopyIcon } from "@/components/BackofficeIcons";
 import FixtureTorneo from "@/components/FixtureTorneo";
 import ResultadosTorneo, { type ResultadoCargado } from "@/components/ResultadosTorneo";
 import TablaPosicionesTorneo from "@/components/TablaPosicionesTorneo";
@@ -50,6 +51,13 @@ export default function TorneoDetalleSupervisor({ id }: { id: string }) {
 
   const [tab, setTabState] = useState<TabId>(() => tabDesdeParam(searchParams.get("tab")));
   const [fixture, setFixture] = useState<Fecha[]>(torneo?.fixture ?? []);
+  const [toastMensaje, setToastMensaje] = useState("");
+
+  useEffect(() => {
+    if (!toastMensaje) return;
+    const timer = setTimeout(() => setToastMensaje(""), 3000);
+    return () => clearTimeout(timer);
+  }, [toastMensaje]);
 
   useEffect(() => {
     const tabParam = searchParams.get("tab");
@@ -106,12 +114,49 @@ export default function TorneoDetalleSupervisor({ id }: { id: string }) {
         </p>
 
         <div className="torneo-head">
-          <h1>{torneo.nombre}</h1>
+          <div style={{ display: "flex", alignItems: "center", gap: ".65rem", flexWrap: "wrap" }}>
+            <h1>{torneo.nombre}</h1>
+            {(() => {
+              const vis = pillVisibilidad(torneo.publico);
+              return <span className={vis.clase}>{vis.texto}</span>;
+            })()}
+          </div>
           <span className={pillClase(torneo.estado)}>{torneo.estado}</span>
         </div>
 
         {tab === "Resumen" && (
           <>
+            {!(torneo.publico ?? true) && (
+              <section className="bo-card bo-torneo-link-card" style={{ marginBottom: "1.25rem" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: ".75rem" }}>
+                  <div>
+                    <h3 style={{ margin: "0 0 .25rem", fontSize: "1rem" }}>Link de invitación para jugadores</h3>
+                    <p className="bo-muted" style={{ margin: 0, fontSize: ".85rem" }}>
+                      Este torneo es privado. Compartí este enlace con los jugadores para que puedan acceder e inscribirse.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-lime btn-sm"
+                    style={{ display: "inline-flex", alignItems: "center", gap: ".4rem" }}
+                    onClick={() => {
+                      const link = obtenerLinkInvitacionTorneo(torneo.id);
+                      if (navigator?.clipboard?.writeText) {
+                        navigator.clipboard.writeText(link).catch(() => {});
+                      }
+                      setToastMensaje("¡Link del torneo copiado al portapapeles!");
+                    }}
+                  >
+                    <CopyIcon />
+                    Copiar link de invitación
+                  </button>
+                </div>
+                <div style={{ marginTop: ".75rem", padding: ".6rem .85rem", background: "var(--offwhite)", borderRadius: "8px", border: "1px solid var(--gris)", fontSize: ".85rem", color: "var(--carbon)", fontFamily: "monospace", wordBreak: "break-all" }}>
+                  {obtenerLinkInvitacionTorneo(torneo.id)}
+                </div>
+              </section>
+            )}
+
             <div className="bo-kpi-row">
               <div className="bo-kpi">
                 <span className="bo-kpi-number">{pendientes.length}</span>
@@ -182,6 +227,13 @@ export default function TorneoDetalleSupervisor({ id }: { id: string }) {
           </button>
         ))}
       </nav>
+
+      {toastMensaje && (
+        <div className="bo-toast" role="status" aria-live="polite">
+          <span className="bo-toast-icon">✓</span>
+          <span>{toastMensaje}</span>
+        </div>
+      )}
     </>
   );
 }

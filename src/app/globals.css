@@ -567,6 +567,8 @@ button.bo-nav-logout {
   color: var(--suave-claro);
 }
 .bo-pill-lima { background: var(--lima); border-color: var(--lima); color: var(--carbon); }
+.bo-pill-publico { background: rgba(58, 125, 68, 0.1); border-color: rgba(58, 125, 68, 0.3); color: #2e6936; }
+.bo-pill-privado { background: rgba(180, 83, 9, 0.1); border-color: rgba(180, 83, 9, 0.3); color: #92400e; }
 
 @media (max-width: 760px) {
   .bo-topbar-inner { 

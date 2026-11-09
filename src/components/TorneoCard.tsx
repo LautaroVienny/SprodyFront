@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import type { EstadoTorneo, Torneo } from "@/data/torneos";
 import { esFavorito, nombreEquipo, proximoPartido, toggleFavorito } from "@/data/jugador";
+import { pillVisibilidad } from "@/lib/estado-torneo";
 
 function pillClase(estado: EstadoTorneo) {
   if (estado === "En curso") return "bo-pill bo-pill-lima";
@@ -84,6 +85,10 @@ export default function TorneoCard({
           )}
         </div>
         <div className="jg-card-top-actions">
+          {(() => {
+            const vis = pillVisibilidad(torneo.publico);
+            return <span className={vis.clase}>{vis.texto}</span>;
+          })()}
           <span className={pillClase(torneo.estado)}>{torneo.estado}</span>
           {!ocultarFavorito && (
             <button

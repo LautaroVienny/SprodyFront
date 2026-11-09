@@ -66,12 +66,21 @@ export function esVisibleParaInvitados(torneo: Torneo): boolean {
   return (torneo.publico ?? true);
 }
 
+/** Devuelve la URL de invitación / acceso al torneo para compartir a los jugadores */
+export function obtenerLinkInvitacionTorneo(torneoId: string): string {
+  if (typeof window !== "undefined" && window.location?.origin) {
+    return `${window.location.origin}/jugador/torneos/${torneoId}`;
+  }
+  return `https://sprody.app/jugador/torneos/${torneoId}`;
+}
+
 export const TORNEOS: Torneo[] = [
   {
     id: "torneo-inicial-baradero-2026",
     nombre: "Torneo Inicial Baradero 2026",
     deporte: "Fútbol",
     estado: "En curso",
+    publico: true,
     jugadores: 19,
     pozo: "$190.000",
     costoInscripcion: "$10.000",
@@ -159,6 +168,7 @@ export const TORNEOS: Torneo[] = [
     nombre: "Champions League",
     deporte: "Fútbol",
     estado: "En curso",
+    publico: false,
     jugadores: 5,
     pozo: "$75.000",
     costoInscripcion: "$15.000",
@@ -176,6 +186,7 @@ export const TORNEOS: Torneo[] = [
     nombre: "Copa Pádel",
     deporte: "Pádel",
     estado: "Próximo",
+    publico: true,
     jugadores: 0,
     pozo: "-",
     costoInscripcion: "$8.000",
@@ -190,6 +201,7 @@ export const TORNEOS: Torneo[] = [
     nombre: "Torneo Clausura 2025",
     deporte: "Fútbol",
     estado: "Finalizado",
+    publico: true,
     jugadores: 4,
     pozo: "-",
     ciudad: "Baradero",

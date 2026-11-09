@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import BackofficeHeader from "@/components/BackofficeHeader";
 import { TORNEOS } from "@/data/torneos";
+import { pillVisibilidad } from "@/lib/estado-torneo";
 
 export default function BackofficeDashboardPage() {
   const router = useRouter();
@@ -82,23 +83,30 @@ export default function BackofficeDashboardPage() {
                 <tr>
                   <th>Nombre</th>
                   <th>Deporte</th>
+                  <th>Tipo</th>
                   <th>Estado</th>
                   <th>Jugadores</th>
                 </tr>
               </thead>
               <tbody>
-                {TORNEOS.map((t) => (
-                  <tr key={t.id} className="bo-row-clickable" onClick={() => irATorneo(t.id)}>
-                    <td>{t.nombre}</td>
-                    <td>{t.deporte}</td>
-                    <td>
-                      <span className={`bo-pill${t.estado === "En curso" ? " bo-pill-lima" : ""}`}>
-                        {t.estado}
-                      </span>
-                    </td>
-                    <td>{t.jugadores}</td>
-                  </tr>
-                ))}
+                {TORNEOS.map((t) => {
+                  const vis = pillVisibilidad(t.publico);
+                  return (
+                    <tr key={t.id} className="bo-row-clickable" onClick={() => irATorneo(t.id)}>
+                      <td>{t.nombre}</td>
+                      <td>{t.deporte}</td>
+                      <td>
+                        <span className={vis.clase}>{vis.texto}</span>
+                      </td>
+                      <td>
+                        <span className={`bo-pill${t.estado === "En curso" ? " bo-pill-lima" : ""}`}>
+                          {t.estado}
+                        </span>
+                      </td>
+                      <td>{t.jugadores}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

@@ -191,6 +191,11 @@ export default function NuevoTorneoPage() {
                   Privado
                 </button>
               </div>
+              <p className="bo-field-hint">
+                {visibilidad === "privado"
+                  ? "Los torneos privados no aparecen en Explorar ni para invitados. Se generará un enlace único para que puedas compartirlo con los jugadores."
+                  : "Los torneos públicos son visibles en el buscador y para usuarios invitados."}
+              </p>
             </div>
 
             <div className="bo-field">
