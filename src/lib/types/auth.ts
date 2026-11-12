@@ -1,0 +1,44 @@
+// Tipos para el catálogo geográfico
+export interface GeoItem {
+  id: number;
+  nombre: string;
+}
+
+// Datos necesarios para registrarse
+export interface RegistroPayload {
+  nombre: string;
+  apellido: string;
+  email: string;
+  paisId: number;
+  provinciaId: number;
+  ciudadId: number;
+  fechaNacimiento: string; // Formato YYYY-MM-DD
+  contrasena: string;
+  confirmarContrasena: string;
+}
+
+// Datos necesarios para login
+export interface LoginPayload {
+  email: string;
+  contrasena: string;
+}
+
+// Usuario devuelto por el backend
+export interface UsuarioResponse {
+  id: string;
+  nombre: string;
+  apellido: string | null;
+  email: string;
+  fechaNacimiento: string | null;
+  paisId: number | null;
+  provinciaId: number | null;
+  ciudadId: number | null;
+  roles: string[]; // ["JUGADOR"], ["ADMIN"], etc.
+  mustChangePassword: boolean;
+}
+
+// Respuesta completa de Login y Registro
+export interface AuthResponse {
+  accessToken: string;
+  user: UsuarioResponse;
+}

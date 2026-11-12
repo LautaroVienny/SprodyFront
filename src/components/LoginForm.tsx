@@ -1,11 +1,18 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useState, useEffect } from "react"; 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { PAISES, provinciasDe, ciudadesDe } from "@/data/ubicaciones";
-import { autenticarMock } from "@/data/usuarios-mock";
-import { guardarSesion, rutaInicial } from "@/lib/sesion";
+import { guardarSesion, rutaInicial, RolSesion } from "@/lib/sesion";
+
+import { 
+  apiLogin, 
+  apiRegister, 
+  fetchPaises, 
+  fetchProvincias, 
+  fetchCiudades 
+} from "@/lib/api";
+import { GeoItem } from "@/lib/types/auth";
 
 type Tab = "login" | "register";
 
@@ -126,6 +133,7 @@ export default function LoginForm() {
   const [loginError, setLoginError] = useState("");
 
   // Registrarme
+    // Registrarme
   const [nombre, setNombre] = useState("");
   const [apellido, setApellido] = useState("");
   const [email, setEmail] = useState("");
@@ -137,27 +145,74 @@ export default function LoginForm() {
   const [password2, setPassword2] = useState("");
   const [regErrors, setRegErrors] = useState<RegisterErrors>({});
 
-  const provincias = provinciasDe(pais);
-  const ciudades = ciudadesDe(pais, provincia);
+  
+  const [listaPaises, setListaPaises] = useState<GeoItem[]>([]);
+  const [listaProvincias, setListaProvincias] = useState<GeoItem[]>([]);
+  const [listaCiudades, setListaCiudades] = useState<GeoItem[]>([]);
+  const [loading, setLoading] = useState(false);
 
-  function handleLogin(e: React.FormEvent) {
+  // 👇 1. Cargar la lista de países cuando se abre la página:
+  useEffect(() => {
+    fetchPaises()
+      .then((data) => setListaPaises(data))
+      .catch((err) => console.error("Error al cargar países:", err));
+  }, []);
+
+  // 👇 2. Cargar provincias cuando el usuario elige un país:
+  useEffect(() => {
+    if (!pais) {
+      setListaProvincias([]);
+      return;
+    }
+    fetchProvincias(Number(pais))
+      .then((data) => setListaProvincias(data))
+      .catch((err) => console.error("Error al cargar provincias:", err));
+  }, [pais]);
+
+  // 👇 3. Cargar ciudades cuando el usuario elige una provincia:
+  useEffect(() => {
+    if (!pais || !provincia) {
+      setListaCiudades([]);
+      return;
+    }
+    fetchCiudades(Number(pais), Number(provincia))
+      .then((data) => setListaCiudades(data))
+      .catch((err) => console.error("Error al cargar ciudades:", err));
+  }, [pais, provincia]);
+
+    async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
     if (!loginUser.trim() || !loginPass) {
-      setLoginError("Completá tu email/usuario y tu contraseña.");
+      setLoginError("Completá tu email y tu contraseña.");
       return;
     }
     setLoginError("");
-      const cuenta = autenticarMock(loginUser, loginPass);
-       if (!cuenta) {
-         setLoginError("Usuario o contraseña incorrectos.");
-       return;
-    }
-    setLoginError("");
-    guardarSesion({ rol: cuenta.rol, usuario: cuenta.usuario, supervisorId: cuenta.supervisorId });
-    router.push(rutaInicial(cuenta.rol));
-    }
+    setLoading(true);
 
-  function handleRegister(e: React.FormEvent) {
+    try {
+      // 1. Llamamos a la API real
+      const res = await apiLogin({ email: loginUser, contrasena: loginPass });
+
+      // 2. Obtenemos el rol del usuario (ej: 'JUGADOR', 'ADMIN' o 'SUPERVISOR')
+      const rolRaw = res.user.roles[0] || "JUGADOR";
+      const rol = rolRaw.toLowerCase() as RolSesion;
+
+      // 3. Guardamos la sesión en el navegador
+      guardarSesion({
+        rol: rol,
+        usuario: `${res.user.nombre} ${res.user.apellido || ""}`.trim(),
+      });
+
+      // 4. Redirigimos a la pantalla del rol correspondiente
+      router.push(rutaInicial(rol));
+    } catch (err: any) {
+      setLoginError(err.message || "Usuario o contraseña incorrectos.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+    async function handleRegister(e: React.FormEvent) {
     e.preventDefault();
 
     const errors: RegisterErrors = {};
@@ -169,14 +224,42 @@ export default function LoginForm() {
     if (!ciudad) errors.ciudad = "Es obligatorio";
     if (!fechaNacimiento) errors.fechaNacimiento = "Es obligatorio";
     if (!password) errors.password = "Es obligatorio";
+    else if (password.length < 8) errors.password = "Mínimo 8 caracteres";
     else if (password !== password2) errors.password2 = "Las contraseñas no coinciden";
 
     setRegErrors(errors);
     if (Object.keys(errors).length > 0) return;
 
-    // TODO: conectar con el backend de autenticación real.
-    // El que se registra es siempre un jugador: lo llevamos a "Mis torneos".
-    router.push("/jugador");
+    setLoading(true);
+
+    try {
+      // 1. Llamamos a la API real enviando los IDs numéricos
+      const res = await apiRegister({
+        nombre,
+        apellido,
+        email,
+        paisId: Number(pais),
+        provinciaId: Number(provincia),
+        ciudadId: Number(ciudad),
+        fechaNacimiento,
+        contrasena: password,
+        confirmarContrasena: password2,
+      });
+
+      // 2. Al registrarse, el backend ya lo autentica e inicia sesión
+      guardarSesion({
+        rol: "jugador",
+        usuario: `${res.user.nombre} ${res.user.apellido || ""}`.trim(),
+      });
+
+      // 3. Redirigimos a la pantalla de torneos del jugador
+      router.push("/jugador");
+    } catch (err: any) {
+      // Si el email ya está en uso u otro error del backend
+      setRegErrors({ email: err.message || "Error al registrarse" });
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
@@ -225,7 +308,7 @@ export default function LoginForm() {
                 {loginError && <p className="login-error">{loginError}</p>}
 
                 <div className="login-field">
-                  <label htmlFor="login-user">Email o usuario</label>
+                  <label htmlFor="login-user">Email</label>
                   <input
                     id="login-user"
                     className="login-input"
@@ -248,8 +331,8 @@ export default function LoginForm() {
                   ¿Olvidaste tu contraseña?
                 </a>
 
-                <button type="submit" className="btn btn-lime btn-block">
-                  Ingresar
+                <button type="submit" className="btn btn-lime btn-block" disabled={loading}>
+                  {loading ? "Ingresando..." : "Ingresar"}
                 </button>
               </form>
             ) : (
@@ -317,9 +400,9 @@ export default function LoginForm() {
                     aria-invalid={!!regErrors.pais}
                   >
                     <option value="">Seleccioná un país</option>
-                    {PAISES.map((p) => (
-                      <option key={p} value={p}>
-                        {p}
+                    {listaPaises.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.nombre}
                       </option>
                     ))}
                   </select>
@@ -341,12 +424,12 @@ export default function LoginForm() {
                       aria-invalid={!!regErrors.provincia}
                     >
                       <option value="">{pais ? "Seleccioná una provincia" : "Elegí un país primero"}</option>
-                      {provincias.map((p) => (
-                        <option key={p} value={p}>
-                          {p}
+                      {listaProvincias.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.nombre}
                         </option>
                       ))}
-                    </select>
+                  </select>
                     {regErrors.provincia && <p className="login-field-error">{regErrors.provincia}</p>}
                   </div>
 
@@ -361,9 +444,9 @@ export default function LoginForm() {
                       aria-invalid={!!regErrors.ciudad}
                     >
                       <option value="">{provincia ? "Seleccioná una ciudad" : "Elegí una provincia primero"}</option>
-                      {ciudades.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
+                      {listaCiudades.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.nombre}
                         </option>
                       ))}
                     </select>
@@ -405,8 +488,8 @@ export default function LoginForm() {
                   />
                 </div>
 
-                <button type="submit" className="btn btn-lime btn-block" style={{ marginTop: ".25rem" }}>
-                  Crear cuenta
+                <button type="submit" className="btn btn-lime btn-block" style={{ marginTop: ".25rem" }} disabled={loading}>
+                  {loading ? "Creando cuenta..." : "Crear cuenta"}
                 </button>
               </form>
             )}
