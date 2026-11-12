@@ -5,14 +5,17 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import AuthShell from "@/components/AuthShell";
 import { LONGITUD_MAXIMA_EMAIL, emailValido } from "@/lib/validaciones";
+import { apiForgotPassword } from "@/lib/api";
 
 // Pantalla 1: el usuario ingresa su email y le "enviamos" un código de verificación.
 export default function RecuperarContrasenaForm() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
+  const [enviado, setEnviado] = useState(false);
+  const [loading, setLoading] = useState(false);
 
-  function handleSubmit(e: React.FormEvent) {
+    async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const limpio = email.trim().toLowerCase();
 
@@ -26,6 +29,29 @@ export default function RecuperarContrasenaForm() {
     }
 
     setError("");
+    setLoading(true);
+
+    try {
+      await apiForgotPassword({ email: limpio });
+      setEnviado(true);
+    } catch (err: any) {
+      setError(err.message || "Hubo un error al procesar tu solicitud.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  if (enviado) {
+    return (
+      <AuthShell titulo="Revisá tu correo">
+        <p className="login-help">
+          Si el correo está registrado en Sprody, te enviamos las instrucciones con un enlace para restablecer tu contraseña.
+        </p>
+        <Link className="btn btn-lime btn-block" href="/login">
+          Volver al inicio de sesión
+        </Link>
+      </AuthShell>
+    );
   }
 
   return (
@@ -51,8 +77,8 @@ export default function RecuperarContrasenaForm() {
           />
         </div>
 
-        <button type="submit" className="btn btn-lime btn-block">
-          Enviar código
+        <button type="submit" className="btn btn-lime btn-block" disabled={loading}>
+          {loading ? "Enviando..." : "Enviar instrucciones"}
         </button>
       </form>
 

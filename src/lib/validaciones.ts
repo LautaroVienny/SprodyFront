@@ -26,3 +26,27 @@ export function errorPasswordNueva(password: string): string {
 export function limpiarCodigo(valor: string): string {
   return valor.replace(/\D/g, "").slice(0, LONGITUD_CODIGO_RECUPERACION);
 }
+
+// ---------- Reglas y sanitización para Torneos y Textos ----------
+export const MAX_LONGITUD_NOMBRE_TORNEO = 80;
+export const MAX_LONGITUD_CIUDAD = 60;
+export const MAX_LONGITUD_DIRECCION = 120;
+export const MAX_LONGITUD_ALIAS = 50;
+export const MAX_LONGITUD_COSTO = 30;
+
+/**
+ * Sanitiza un string:
+ * - Recorta espacios a los extremos
+ * - Colapsa múltiples espacios internos a uno solo
+ * - Elimina caracteres de control peligrosos o saltos de línea inesperados
+ * - Trunca a la longitud máxima especificada si se proporciona
+ */
+export function sanitizarTexto(valor: string, maxLongitud?: number): string {
+  if (!valor) return "";
+  // Quitar caracteres invisibles/control excepto espacios básicos
+  let limpio = valor.replace(/[\u0000-\u001F\u007F-\u009F]/g, "").replace(/\s+/g, " ").trim();
+  if (maxLongitud !== undefined && maxLongitud > 0) {
+    limpio = limpio.slice(0, maxLongitud);
+  }
+  return limpio;
+}

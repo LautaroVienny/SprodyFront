@@ -84,19 +84,48 @@ export function toggleFavorito(torneoId: string): boolean {
 }
 
 // ---------- Inscripciones ----------
-const inscripciones: string[] = ["torneo-inicial-baradero-2026", "champions-league"];
+const CLAVE_INSCRIPCIONES = "sprody.inscripciones";
+const INSCRIPCIONES_DEFECTO = ["torneo-inicial-baradero-2026", "champions-league"];
+
+function getInscripciones(): string[] {
+  if (typeof window === "undefined") return INSCRIPCIONES_DEFECTO;
+  try {
+    const guardadas = window.sessionStorage.getItem(CLAVE_INSCRIPCIONES);
+    if (!guardadas) {
+      window.sessionStorage.setItem(CLAVE_INSCRIPCIONES, JSON.stringify(INSCRIPCIONES_DEFECTO));
+      return INSCRIPCIONES_DEFECTO;
+    }
+    return JSON.parse(guardadas);
+  } catch {
+    return INSCRIPCIONES_DEFECTO;
+  }
+}
+
+function setInscripciones(lista: string[]) {
+  if (typeof window !== "undefined") {
+    try {
+      window.sessionStorage.setItem(CLAVE_INSCRIPCIONES, JSON.stringify(lista));
+    } catch {
+      // Ignorar si storage falla
+    }
+  }
+}
 
 export function estaInscripto(torneoId: string): boolean {
-  return inscripciones.includes(torneoId);
+  return getInscripciones().includes(torneoId);
 }
 
 export function inscribirEnTorneo(torneoId: string) {
-  // TODO: conectar con el backend real (validar cupo, torneo privado, etc.).
-  if (!inscripciones.includes(torneoId)) inscripciones.push(torneoId);
+  const lista = getInscripciones();
+  if (!lista.includes(torneoId)) {
+    lista.push(torneoId);
+    setInscripciones(lista);
+  }
 }
 
 export function torneosInscriptos(): Torneo[] {
-  return TORNEOS.filter((t) => inscripciones.includes(t.id));
+  const lista = getInscripciones();
+  return TORNEOS.filter((t) => lista.includes(t.id));
 }
 
 /** Torneos públicos en los que el jugador se puede inscribir (no terminados). */

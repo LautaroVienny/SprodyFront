@@ -78,10 +78,7 @@ export default function TorneoCard({
         <div className="jg-card-top-info">
           <span className="jg-card-deporte">{torneo.deporte}</span>
           {torneo.ciudad && (
-            <>
-              <span className="jg-card-sep">·</span>
-              <span className="jg-card-ciudad">{torneo.ciudad}</span>
-            </>
+            <span className="jg-card-ciudad">{torneo.ciudad}</span>
           )}
         </div>
         <div className="jg-card-top-actions">

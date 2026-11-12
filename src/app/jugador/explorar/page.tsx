@@ -21,6 +21,8 @@ export default function ExplorarTorneosPage() {
   const [busqueda, setBusqueda] = useState("");
   const [ciudadSeleccionada, setCiudadSeleccionada] = useState("Todas");
   const [torneoAbierto, setTorneoAbierto] = useState<Torneo | null>(null);
+  const [toastMensaje, setToastMensaje] = useState<string | null>(null);
+  const [, setVersionInscripciones] = useState(0);
 
   const torneos = torneosDisponibles();
 
@@ -48,7 +50,12 @@ export default function ExplorarTorneosPage() {
 
   function inscribirme(t: Torneo) {
     inscribirEnTorneo(t.id);
-    router.push(`/jugador/torneos/${t.id}`);
+    setVersionInscripciones((v) => v + 1);
+    setTorneoAbierto(null);
+    setToastMensaje(`¡Te inscribiste correctamente a ${t.nombre}!`);
+    setTimeout(() => {
+      setToastMensaje(null);
+    }, 3000);
   }
 
   const proximos = torneoAbierto ? partidosDe(torneoAbierto).filter((p) => !p.jugado) : [];
@@ -205,6 +212,14 @@ export default function ExplorarTorneosPage() {
               )}
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Toast de confirmación flotante */}
+      {toastMensaje && (
+        <div className="bo-toast" role="status" aria-live="polite">
+          <span className="bo-toast-icon">✓</span>
+          <span>{toastMensaje}</span>
         </div>
       )}
     </div>

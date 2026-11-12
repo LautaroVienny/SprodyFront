@@ -5,16 +5,18 @@ import Link from "next/link";
 import AuthShell from "@/components/AuthShell";
 import PasswordField from "@/components/PasswordField";
 import { errorPasswordNueva } from "@/lib/validaciones";
+import { apiResetPassword } from "@/lib/api";
 
 type Errores = { password?: string; password2?: string };
 
-// Pantalla 2: se llega desde el link del mail (/restablecer-contrasena?token=...)
-// y se elige la contraseña nueva.
+
 export default function RestablecerContrasenaForm({ token }: { token: string }) {
   const [password, setPassword] = useState("");
   const [password2, setPassword2] = useState("");
   const [errores, setErrores] = useState<Errores>({});
   const [listo, setListo] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [serverError, setServerError] = useState("");
 
   // Sin token el link está mal armado o incompleto.
   if (!token) {
@@ -41,7 +43,7 @@ export default function RestablecerContrasenaForm({ token }: { token: string }) 
     );
   }
 
-  function handleSubmit(e: React.FormEvent) {
+    async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
 
     const nuevos: Errores = {};
@@ -53,11 +55,23 @@ export default function RestablecerContrasenaForm({ token }: { token: string }) 
     setErrores(nuevos);
     if (Object.keys(nuevos).length > 0) return;
 
-    // TODO: conectar con el backend: enviar { token, password } por HTTPS. El
-    // servidor valida que el token exista, no esté usado ni vencido, guarda la
-    // contraseña HASHEADA e invalida el token. Si el token venció, mostrar el
-    // mismo aviso de "Link no válido".
-    setListo(true);
+    setServerError("");
+    setLoading(true);
+
+    try {
+      // Llamamos a la API enviando el token que vino por la URL y las dos claves
+      await apiResetPassword({
+        token,
+        contrasena: password,
+        confirmarContrasena: password2,
+      });
+
+      setListo(true);
+    } catch (err: any) {
+      setServerError(err.message || "El link para cambiar la contraseña no es válido o ya venció.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
@@ -65,6 +79,7 @@ export default function RestablecerContrasenaForm({ token }: { token: string }) 
       <p className="login-help">Elegí una contraseña nueva para tu cuenta.</p>
 
       <form onSubmit={handleSubmit} noValidate>
+        {serverError && <p className="login-error">{serverError}</p>}
         <PasswordField
           id="nueva-pass"
           label="Contraseña nueva"
@@ -82,8 +97,8 @@ export default function RestablecerContrasenaForm({ token }: { token: string }) 
           error={errores.password2}
         />
 
-        <button type="submit" className="btn btn-lime btn-block" style={{ marginTop: ".25rem" }}>
-          Cambiar contraseña
+        <button type="submit" className="btn btn-lime btn-block" style={{ marginTop: ".25rem" }} disabled={loading}>
+          {loading ? "Cambiando..." : "Cambiar contraseña"}
         </button>
       </form>
     </AuthShell>

@@ -2,7 +2,9 @@ import {
   GeoItem, 
   RegistroPayload, 
   LoginPayload, 
-  AuthResponse 
+  AuthResponse,
+  ForgotPasswordPayload,
+  ResetPasswordPayload 
 } from "./types/auth"; // 
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
@@ -58,5 +60,35 @@ export async function apiLogin(payload: LoginPayload): Promise<AuthResponse> {
     throw new Error(data.message || "Credenciales incorrectas");
   }
 
+  return data;
+}
+
+// Solicita el restablecimiento de contraseña
+export async function apiForgotPassword(datos: ForgotPasswordPayload): Promise<{ message: string }> {
+  const res = await fetch(`${API_URL}/auth/forgot-password`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(datos),
+  });
+
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.message || "Error al solicitar la recuperación");
+  }
+  return data;
+}
+
+// Envía la nueva contraseña con el token
+export async function apiResetPassword(datos: ResetPasswordPayload): Promise<{ message: string }> {
+  const res = await fetch(`${API_URL}/auth/reset-password`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(datos),
+  });
+
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.message || "El token es inválido o expiró");
+  }
   return data;
 }

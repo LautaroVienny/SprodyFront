@@ -42,3 +42,13 @@ export interface AuthResponse {
   accessToken: string;
   user: UsuarioResponse;
 }
+
+export interface ForgotPasswordPayload {
+  email: string;
+}
+
+export interface ResetPasswordPayload {
+  token: string;
+  contrasena: string;
+  confirmarContrasena: string;
+}

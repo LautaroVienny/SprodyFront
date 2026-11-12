@@ -1540,23 +1540,21 @@ select.bo-input {
   transition: border-color .15s, transform .15s, box-shadow .15s;
 }
 .jg-card:hover { border-color: var(--carbon); transform: translateY(-2px); box-shadow: 0 10px 24px rgba(15, 17, 19, .08); }
-.jg-card-top { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.jg-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: .5rem; }
 .jg-card-top-info {
   display: flex;
-  align-items: center;
-  gap: .4rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: .15rem;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
-.jg-card-top-actions { display: flex; align-items: center; gap: .5rem; }
-.jg-card-deporte { font-size: .7rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--suave-claro); flex-shrink: 0; }
-.jg-card-sep { font-size: .8rem; font-weight: 700; color: var(--gris); }
+.jg-card-top-actions { display: flex; align-items: center; gap: .4rem; flex-shrink: 0; }
+.jg-card-deporte { font-size: .72rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--suave-claro); line-height: 1.2; }
 .jg-card-ciudad {
-  font-size: .72rem;
+  font-size: .8rem;
   font-weight: 700;
   color: var(--carbon);
+  line-height: 1.2;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
