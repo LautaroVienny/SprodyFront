@@ -1,4 +1,5 @@
 import { useMemo, useSyncExternalStore } from "react";
+import { apiLogout } from "@/lib/api";
 
 
 export type RolSesion = "admin" | "supervisor" | "jugador";
@@ -29,15 +30,22 @@ export function guardarSesion(sesion: Sesion) {
   window.dispatchEvent(new Event(EVENTO_SESION));
 }
 
-/** Cierra la sesión y manda a /login con navegación completa. La usan los headers de todos los roles. */
-export function cerrarSesion() {
+export async function cerrarSesion() {
   try {
-    window.sessionStorage.removeItem(CLAVE_SESION);
-  } catch {
-    // Nada para limpiar si el storage no está disponible.
+    // 1. Avisamos al backend para que destruya las cookies
+    await apiLogout();
+  } catch (err) {
+    console.error("Error al cerrar sesión en el servidor:", err);
+  } finally {
+    // 2. Limpiamos la sesión local del navegador
+    try {
+      window.sessionStorage.removeItem(CLAVE_SESION);
+    } catch {
+      // Nada para limpiar si el storage no está disponible.
+    }
+    // 3. Redirigimos a la pantalla de login
+    window.location.href = "/login";
   }
-  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-  window.location.href = "/login";
 }
 
 function suscribirse(avisar: () => void) {

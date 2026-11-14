@@ -1,22 +1,54 @@
 "use client";
 
+import { useEffect, useMemo, useState } from "react"; 
 import JugadorHeader from "@/components/JugadorHeader";
 import TorneoCard from "@/components/TorneoCard";
 import { useAccesoJugador } from "@/lib/jugador-auth";
+import { apiGetMe } from "@/lib/api"; 
+import { UsuarioResponse } from "@/lib/types/auth"; 
 import {
+  esFavorito,
   evaluarPronostico,
   getPronosticos,
-  JUGADOR_ACTUAL,
   nombreEquipo,
   partidosDe,
   puntosDe,
   torneosInscriptos,
-} from "@/data/jugador";
+} from "@/data/jugador"; 
 
 export default function MiPerfilPage() {
   const acceso = useAccesoJugador();
-  const torneos = torneosInscriptos();
+  const torneosBase = torneosInscriptos();
   const pronosticos = getPronosticos();
+  const [versionFavoritos, setVersionFavoritos] = useState(0);
+
+  // Reordenar para que los torneos favoritos aparezcan primero en el perfil
+  const torneos = useMemo(() => {
+    return [...torneosBase].sort((a, b) => {
+      const favA = esFavorito(a.id) ? 1 : 0;
+      const favB = esFavorito(b.id) ? 1 : 0;
+      return favB - favA;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [torneosBase, versionFavoritos]);
+
+  // Escuchar si se cambia un favorito en otra pestaña/componente
+  useEffect(() => {
+    function onCambio() {
+      setVersionFavoritos((v) => v + 1);
+    }
+    window.addEventListener("sprody:favoritos-cambio", onCambio);
+    return () => window.removeEventListener("sprody:favoritos-cambio", onCambio);
+  }, []);
+
+  // Estado para el usuario real traído del backend
+  const [usuario, setUsuario] = useState<UsuarioResponse | null>(null);
+
+  useEffect(() => {
+    apiGetMe()
+      .then((data) => setUsuario(data))
+      .catch((err) => console.error("Error al cargar perfil:", err));
+  }, []);
 
   // Recorremos todos los partidos jugados que el jugador pronosticó para armar
   // sus estadísticas (aciertos, efectividad, puntos) y la lista de aciertos.
@@ -44,14 +76,13 @@ export default function MiPerfilPage() {
       <main className="bo-content wrap">
         <div className="jg-perfil-head">
           <span className="jg-avatar" aria-hidden="true">
-            {JUGADOR_ACTUAL.nombre[0]}
-            {JUGADOR_ACTUAL.apellido[0]}
+            {usuario?.nombre?.[0] || "J"}
+            {usuario?.apellido?.[0] || ""}
           </span>
           <div>
-            <h1>¡Hola, {JUGADOR_ACTUAL.nombre}!</h1>
+            <h1>¡Hola, {usuario?.nombre || "Jugador"}!</h1>
             <p className="bo-muted" style={{ margin: 0 }}>
-              {JUGADOR_ACTUAL.nombre} {JUGADOR_ACTUAL.apellido} · {JUGADOR_ACTUAL.email} ·{" "}
-              {JUGADOR_ACTUAL.ciudad}
+              {usuario?.nombre} {usuario?.apellido || ""} · {usuario?.email || ""}
             </p>
           </div>
         </div>
@@ -80,7 +111,12 @@ export default function MiPerfilPage() {
           {torneos.length > 0 ? (
             <div className="jg-card-grid">
               {torneos.map((t) => (
-                <TorneoCard key={t.id} torneo={t} href={`/jugador/torneos/${t.id}`} />
+                <TorneoCard
+                  key={t.id}
+                  torneo={t}
+                  href={`/jugador/torneos/${t.id}`}
+                  onToggleFavorito={() => setVersionFavoritos((v) => v + 1)}
+                />
               ))}
             </div>
           ) : (

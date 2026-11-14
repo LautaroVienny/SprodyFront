@@ -112,6 +112,7 @@ export default function ExplorarTorneosPage() {
                 torneo={t}
                 onClick={() => setTorneoAbierto(t)}
                 destacado={estaInscripto(t.id) ? "✓ Inscripto" : undefined}
+                ocultarFavorito={true}
               />
             ))}
           </div>

@@ -4,7 +4,8 @@ import {
   LoginPayload, 
   AuthResponse,
   ForgotPasswordPayload,
-  ResetPasswordPayload 
+  ResetPasswordPayload,
+  UsuarioResponse
 } from "./types/auth"; // 
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
@@ -91,4 +92,27 @@ export async function apiResetPassword(datos: ResetPasswordPayload): Promise<{ m
     throw new Error(data.message || "El token es inválido o expiró");
   }
   return data;
+}
+
+// Obtiene el perfil del usuario autenticado (lee la cookie de sesión)
+export async function apiGetMe(): Promise<UsuarioResponse> {
+  const res = await fetch(`${API_URL}/auth/me`, {
+    method: "GET",
+    credentials: "include", 
+  });
+
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.message || "No autenticado");
+  }
+
+  return data;
+}
+
+// Cierra la sesión en el servidor y revoca cookies
+export async function apiLogout(): Promise<void> {
+  await fetch(`${API_URL}/auth/logout`, {
+    method: "POST",
+    credentials: "include", 
+  });
 }

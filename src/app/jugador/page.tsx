@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import JugadorHeader from "@/components/JugadorHeader";
 import TorneoCard from "@/components/TorneoCard";
@@ -36,6 +36,15 @@ export default function MisTorneosPage() {
   const [ciudadSeleccionada, setCiudadSeleccionada] = useState("Todas");
   const [priorizarFavoritos, setPriorizarFavoritos] = useState(false);
   const [, setVersionFavoritos] = useState(0);
+
+  // Escuchar si se cambia un favorito en otra pestaña o pantalla
+  useEffect(() => {
+    function onCambio() {
+      setVersionFavoritos((v) => v + 1);
+    }
+    window.addEventListener("sprody:favoritos-cambio", onCambio);
+    return () => window.removeEventListener("sprody:favoritos-cambio", onCambio);
+  }, []);
 
   const torneosBase = torneosInscriptos();
   const pronosticos = getPronosticos();

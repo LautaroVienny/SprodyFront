@@ -62,25 +62,51 @@ export function puntosDe(resultado: ResultadoPronostico | null): number {
 }
 
 // ---------- Favoritos ----------
-const favoritos: string[] = [];
+// Persistencia en sesión del navegador mientras se integra con la tabla torneo_favoritos del backend.
+const CLAVE_FAVORITOS = "sprody.favoritos";
+
+function leerFavoritosStorage(): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const data = window.sessionStorage.getItem(CLAVE_FAVORITOS);
+    return data ? JSON.parse(data) : [];
+  } catch {
+    return [];
+  }
+}
+
+function guardarFavoritosStorage(lista: string[]) {
+  if (typeof window !== "undefined") {
+    try {
+      window.sessionStorage.setItem(CLAVE_FAVORITOS, JSON.stringify(lista));
+      window.dispatchEvent(new Event("sprody:favoritos-cambio"));
+    } catch {
+      // Ignorar si storage falla
+    }
+  }
+}
 
 export function getFavoritos(): string[] {
-  return [...favoritos];
+  return leerFavoritosStorage();
 }
 
 export function esFavorito(torneoId: string): boolean {
-  return favoritos.includes(torneoId);
+  return leerFavoritosStorage().includes(torneoId);
 }
 
 export function toggleFavorito(torneoId: string): boolean {
-  const idx = favoritos.indexOf(torneoId);
+  const lista = leerFavoritosStorage();
+  const idx = lista.indexOf(torneoId);
+  let esFav = false;
   if (idx >= 0) {
-    favoritos.splice(idx, 1);
-    return false;
+    lista.splice(idx, 1);
+    esFav = false;
   } else {
-    favoritos.push(torneoId);
-    return true;
+    lista.push(torneoId);
+    esFav = true;
   }
+  guardarFavoritosStorage(lista);
+  return esFav;
 }
 
 // ---------- Inscripciones ----------

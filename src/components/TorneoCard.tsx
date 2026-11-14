@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { EstadoTorneo, Torneo } from "@/data/torneos";
 import { esFavorito, nombreEquipo, proximoPartido, toggleFavorito } from "@/data/jugador";
 import { pillVisibilidad } from "@/lib/estado-torneo";
@@ -63,6 +63,17 @@ export default function TorneoCard({
 }: Props) {
   const proximo = proximoPartido(torneo);
   const [favorito, setFavorito] = useState(() => (!ocultarFavorito ? esFavorito(torneo.id) : false));
+
+  // Sincronizar el estado del favorito si cambia desde otra pantalla o componente
+  useEffect(() => {
+    if (ocultarFavorito) return;
+    function sincronizar() {
+      setFavorito(esFavorito(torneo.id));
+    }
+    sincronizar();
+    window.addEventListener("sprody:favoritos-cambio", sincronizar);
+    return () => window.removeEventListener("sprody:favoritos-cambio", sincronizar);
+  }, [torneo.id, ocultarFavorito]);
 
   function handleFavoritoClick(e: React.MouseEvent) {
     e.preventDefault();
