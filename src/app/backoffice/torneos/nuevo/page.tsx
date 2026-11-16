@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import BackofficeHeader from "@/components/BackofficeHeader";
-import { agregarTorneo, type Torneo } from "@/data/torneos";
+import { apiCrearTorneo } from "@/lib/api";
 import {
   MAX_LONGITUD_ALIAS,
   MAX_LONGITUD_CIUDAD,
@@ -30,63 +30,54 @@ export default function NuevoTorneoPage() {
   const [ciudad, setCiudad] = useState("");
   const [direccion, setDireccion] = useState("");
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
 
-  function handleSubmit(e: React.FormEvent) {
+ // Mapeo simple de nombre a UUID del deporte
+  const DEPORTES_MAP: Record<string, string> = {
+    "Fútbol": "11111111-1111-4111-8111-111111111111",
+    "Pádel": "22222222-2222-4222-8222-222222222222",
+    "Básquet": "33333333-3333-4333-8333-333333333333",
+    "Tenis": "44444444-3333-4333-8333-444444444444",
+  };
+
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
 
-    // Sanitización exhaustiva de campos de texto
     const nombreLimpio = sanitizarTexto(nombre, MAX_LONGITUD_NOMBRE_TORNEO);
     const ciudadLimpia = sanitizarTexto(ciudad, MAX_LONGITUD_CIUDAD);
     const direccionLimpia = sanitizarTexto(direccion, MAX_LONGITUD_DIRECCION);
-    const costoLimpio = sanitizarTexto(costoInscripcion, MAX_LONGITUD_COSTO);
-    const aliasLimpio = sanitizarTexto(aliasTransferencia, MAX_LONGITUD_ALIAS);
 
     if (!nombreLimpio) {
       setError("El nombre del torneo es obligatorio.");
       return;
     }
 
-    if (nombreLimpio.length > MAX_LONGITUD_NOMBRE_TORNEO) {
-      setError(`El nombre no puede superar los ${MAX_LONGITUD_NOMBRE_TORNEO} caracteres.`);
-      return;
+    let cantidadGanadores = 1;
+    if (premios === "Primero y segundo") cantidadGanadores = 2;
+    else if (premios === "Primero, segundo y tercero") cantidadGanadores = 3;
+
+    setError("");
+    setLoading(true);
+
+    try {
+      // Llamada a la API real del backend (POST /torneos)
+      await apiCrearTorneo({
+        nombre: nombreLimpio,
+        deporteId: DEPORTES_MAP[deporte] || "11111111-1111-4111-8111-111111111111",
+        formato: "liga",
+        visibilidad,
+        cantidadRondas: 5,
+        ciudad: ciudadLimpia || undefined,
+        complejo: direccionLimpia || undefined,
+        puestosConPremio: cantidadGanadores,
+      });
+
+      router.push("/backoffice/torneos?creado=1");
+    } catch (err: any) {
+      setError(err.message || "Error al crear el torneo en el servidor.");
+    } finally {
+      setLoading(false);
     }
-
-    // Convertir opción de premios a cantidadGanadores (1, 2 o 3)
-    let cantidadGanadores: 1 | 2 | 3 = 1;
-    if (premios === "Primero y segundo") {
-      cantidadGanadores = 2;
-    } else if (premios === "Primero, segundo y tercero") {
-      cantidadGanadores = 3;
-    }
-
-    // Generar un ID descriptivo y único a partir del nombre
-    const baseSlug = nombreLimpio
-      .toLowerCase()
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "");
-    const id = `${baseSlug || "torneo"}-${Date.now().toString().slice(-4)}`;
-
-    const nuevoTorneo: Torneo = {
-      id,
-      nombre: nombreLimpio,
-      deporte,
-      estado: "Próximo",
-      jugadores: 0,
-      pozo: "-",
-      publico: visibilidad === "publico",
-      costoInscripcion: costoLimpio || undefined,
-      aliasTransferencia: aliasLimpio || undefined,
-      ciudad: ciudadLimpia || undefined,
-      direccion: direccionLimpia || undefined,
-      cantidadGanadores,
-      partidosPendientes: [],
-      equipos: [],
-    };
-
-    agregarTorneo(nuevoTorneo);
-    router.push("/backoffice/torneos?creado=1");
   }
 
   return (
@@ -274,8 +265,8 @@ export default function NuevoTorneoPage() {
           </div>
 
           <div className="bo-form-actions">
-            <button type="submit" className="btn btn-dark btn-block">
-              Crear torneo
+            <button type="submit" className="btn btn-dark btn-block" disabled={loading}>
+              {loading ? "Creando..." : "Crear torneo"}
             </button>
             <Link href="/backoffice" className="btn btn-outline-dark btn-block">
               Volver al inicio

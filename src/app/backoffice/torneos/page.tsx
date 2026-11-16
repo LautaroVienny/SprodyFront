@@ -14,7 +14,9 @@ import {
   type EstadoTorneo,
   type Torneo,
 } from "@/data/torneos";
+
 import { pillVisibilidad } from "@/lib/estado-torneo";
+
 import {
   MAX_LONGITUD_ALIAS,
   MAX_LONGITUD_CIUDAD,
@@ -23,6 +25,8 @@ import {
   MAX_LONGITUD_NOMBRE_TORNEO,
   sanitizarTexto,
 } from "@/lib/validaciones";
+
+import { apiGenerarInvitacion } from "@/lib/api";
 
 type Filtro = "Todos" | "Activos" | "Próximos" | "Finalizados";
 type Visibilidad = "publico" | "privado";
@@ -97,13 +101,28 @@ function TorneosContenido() {
     );
   }, [torneosList, filtro, busqueda]);
 
-  function copiarLink(t: Torneo, e: React.MouseEvent) {
-    e.stopPropagation();
-    const link = obtenerLinkInvitacionTorneo(t.id);
-    if (navigator?.clipboard?.writeText) {
-      navigator.clipboard.writeText(link).catch(() => {});
+  async function copiarLink(t: Torneo, e?: React.MouseEvent) {
+    if (e) e.stopPropagation();
+    try {
+      // Si es un UUID real de la base de datos, le pedimos el token al backend
+      const esUUID = /^[0-9a-fA-F-]{36}$/.test(t.id);
+      let link = "";
+
+      if (esUUID) {
+        const invitacion = await apiGenerarInvitacion(t.id);
+        link = `${window.location.origin}/invitacion/${invitacion.token}`;
+      } else {
+        // Fallback para torneos mock
+        link = `${window.location.origin}/jugador/torneos/${t.id}`;
+      }
+
+      await navigator.clipboard.writeText(link);
+      setToastMensaje(`Link de invitación copiado: ${t.nombre}`);
+    } catch (err: any) {
+      setToastMensaje(err.message || "No se pudo generar el link");
+    } finally {
+      setTimeout(() => setToastMensaje(""), 3000);
     }
-    setToastMensaje("¡Link del torneo copiado al portapapeles!");
   }
 
   function abrirEditar(t: Torneo, e: React.MouseEvent) {

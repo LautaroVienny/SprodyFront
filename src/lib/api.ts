@@ -5,8 +5,11 @@ import {
   AuthResponse,
   ForgotPasswordPayload,
   ResetPasswordPayload,
-  UsuarioResponse
+  UsuarioResponse,
 } from "./types/auth"; // 
+
+import { CrearTorneoPayload, TorneoCreadoResponse, GenerarInvitacionResponse, 
+  ResolverInvitacionResponse} from "./types/torneos";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
 
@@ -115,4 +118,56 @@ export async function apiLogout(): Promise<void> {
     method: "POST",
     credentials: "include", 
   });
+}
+
+// ==========================================
+// SERVICIOS DE TORNEOS
+// ==========================================
+
+export async function apiCrearTorneo(datos: CrearTorneoPayload): Promise<TorneoCreadoResponse> {
+  const res = await fetch(`${API_URL}/torneos`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include", // 👈 Vital: envía la sesión del ADMIN
+    body: JSON.stringify(datos),
+  });
+
+  const data = await res.json();
+  if (!res.ok) {
+    // Si el backend devuelve un arreglo de errores o un mensaje simple
+    const msg = data.errors ? data.errors.map((e: any) => e.message).join(", ") : data.message;
+    throw new Error(msg || "Error al crear el torneo");
+  }
+
+  return data;
+}
+
+// Genera el token de invitación para un torneo privado (solo ADMIN)
+export async function apiGenerarInvitacion(torneoId: string): Promise<GenerarInvitacionResponse> {
+  const res = await fetch(`${API_URL}/torneos/${torneoId}/invitacion`, {
+    method: "POST",
+    credentials: "include", // 👈 Vital: envía la sesión de ADMIN
+  });
+
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.message || "Error al generar la invitación");
+  }
+
+  return data;
+}
+
+// Resuelve a qué torneo apunta un token de invitación
+export async function apiResolverInvitacion(token: string): Promise<ResolverInvitacionResponse> {
+  const res = await fetch(`${API_URL}/torneos/invitacion/${token}`, {
+    method: "GET",
+    credentials: "include", // 👈 Requiere que el jugador esté logueado
+  });
+
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.message || "Invitación no válida o expirada");
+  }
+
+  return data;
 }
