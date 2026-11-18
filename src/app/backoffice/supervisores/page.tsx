@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import BackofficeHeader from "@/components/BackofficeHeader";
+import Paginacion from "@/components/Paginacion";
 import { CloseIcon, EditIcon, PlusIcon, SearchIcon, TrashIcon } from "@/components/BackofficeIcons";
 import { buscarSupervisores, SUPERVISORES, type Supervisor } from "@/data/supervisores";
 import { TORNEOS } from "@/data/torneos";
@@ -27,6 +28,8 @@ export default function SupervisoresPage() {
   const [busqueda, setBusqueda] = useState("");
   const [toastMensaje, setToastMensaje] = useState("");
   const [supervisorAEliminar, setSupervisorAEliminar] = useState<Supervisor | null>(null);
+  const [paginaActual, setPaginaActual] = useState(1);
+  const SUPERVISORES_POR_PAGINA = 10;
 
   // El toast flotante desaparece solo después de 3 segundos
   useEffect(() => {
@@ -49,6 +52,12 @@ export default function SupervisoresPage() {
     () => buscarSupervisores(supervisores, busqueda),
     [supervisores, busqueda]
   );
+
+  const totalPaginas = Math.ceil(visibles.length / SUPERVISORES_POR_PAGINA) || 1;
+  const supervisoresPaginados = useMemo(() => {
+    const inicio = (paginaActual - 1) * SUPERVISORES_POR_PAGINA;
+    return visibles.slice(inicio, inicio + SUPERVISORES_POR_PAGINA);
+  }, [visibles, paginaActual]);
 
   function abrirNuevoSupervisor() {
     setNombre("");
@@ -154,7 +163,10 @@ export default function SupervisoresPage() {
             <input
               type="search"
               value={busqueda}
-              onChange={(e) => setBusqueda(e.target.value)}
+              onChange={(e) => {
+                setBusqueda(e.target.value);
+                setPaginaActual(1);
+              }}
               placeholder="Buscar por nombre o email…"
               aria-label="Buscar supervisor por nombre o email"
             />
@@ -173,7 +185,7 @@ export default function SupervisoresPage() {
                 </tr>
               </thead>
               <tbody>
-                {visibles.map((s) => (
+                {supervisoresPaginados.map((s) => (
                   <tr key={s.id}>
                     <td>{s.nombre}</td>
                     <td>{s.email}</td>
@@ -220,6 +232,14 @@ export default function SupervisoresPage() {
               </tbody>
             </table>
           </div>
+
+          <Paginacion
+            paginaActual={paginaActual}
+            totalPaginas={totalPaginas}
+            totalElementos={visibles.length}
+            porPagina={SUPERVISORES_POR_PAGINA}
+            onCambiarPagina={(pag) => setPaginaActual(pag)}
+          />
         </section>
       </main>
 

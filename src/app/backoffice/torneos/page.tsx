@@ -4,6 +4,7 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import BackofficeHeader from "@/components/BackofficeHeader";
+import Paginacion from "@/components/Paginacion";
 import { CloseIcon, CopyIcon, EditIcon, TrashIcon } from "@/components/BackofficeIcons";
 import {
   actualizarTorneo,
@@ -53,6 +54,8 @@ function TorneosContenido() {
   const [toastMensaje, setToastMensaje] = useState("");
   const [filtro, setFiltro] = useState<Filtro>("Todos");
   const [busqueda, setBusqueda] = useState("");
+  const [paginaActual, setPaginaActual] = useState(1);
+  const TORNEOS_POR_PAGINA = 10;
 
   // Al montar o cambiar la lista TORNEOS, aseguramos sincronizar
   useEffect(() => {
@@ -100,6 +103,12 @@ function TorneosContenido() {
       (t) => coincideFiltro(t, filtro) && (texto === "" || t.nombre.toLowerCase().includes(texto))
     );
   }, [torneosList, filtro, busqueda]);
+
+  const totalPaginas = Math.ceil(visibles.length / TORNEOS_POR_PAGINA) || 1;
+  const torneosPaginados = useMemo(() => {
+    const inicio = (paginaActual - 1) * TORNEOS_POR_PAGINA;
+    return visibles.slice(inicio, inicio + TORNEOS_POR_PAGINA);
+  }, [visibles, paginaActual]);
 
   async function copiarLink(t: Torneo, e?: React.MouseEvent) {
     if (e) e.stopPropagation();
@@ -226,7 +235,10 @@ function TorneosContenido() {
                 key={f}
                 type="button"
                 aria-pressed={filtro === f}
-                onClick={() => setFiltro(f)}
+                onClick={() => {
+                  setFiltro(f);
+                  setPaginaActual(1);
+                }}
               >
                 {f}
               </button>
@@ -241,7 +253,10 @@ function TorneosContenido() {
             <input
               type="search"
               value={busqueda}
-              onChange={(e) => setBusqueda(e.target.value)}
+              onChange={(e) => {
+                setBusqueda(e.target.value);
+                setPaginaActual(1);
+              }}
               placeholder="Buscar torneo…"
               aria-label="Buscar torneo"
             />
@@ -263,7 +278,7 @@ function TorneosContenido() {
                 </tr>
               </thead>
               <tbody>
-                {visibles.map((t) => {
+                {torneosPaginados.map((t) => {
                   const vis = pillVisibilidad(t.publico);
                   const esPrivado = !(t.publico ?? true);
                   return (
@@ -328,6 +343,14 @@ function TorneosContenido() {
               </tbody>
             </table>
           </div>
+
+          <Paginacion
+            paginaActual={paginaActual}
+            totalPaginas={totalPaginas}
+            totalElementos={visibles.length}
+            porPagina={TORNEOS_POR_PAGINA}
+            onCambiarPagina={(pag) => setPaginaActual(pag)}
+          />
         </section>
       </main>
 

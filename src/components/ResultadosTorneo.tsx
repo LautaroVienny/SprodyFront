@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Equipo, Fecha, Goleador, PartidoFixture } from "@/data/torneos";
 import Escudo from "@/components/Escudo";
 
@@ -141,7 +141,24 @@ export default function ResultadosTorneo({
   }
 
   const soloDigitos = (v: string) => v.replace(/[^0-9]/g, "");
-  const fixtureOrdenado = [...fixture].sort((a, b) => b.numero - a.numero);
+  const fixtureOrdenado = useMemo(() => {
+    return [...fixture].sort((a, b) => a.numero - b.numero);
+  }, [fixture]);
+
+  // Fecha por defecto: la primera con partidos pendientes o la última disponible
+  const indicePorDefecto = useMemo(() => {
+    if (fixtureOrdenado.length === 0) return 0;
+    const primeraPendiente = fixtureOrdenado.findIndex((f) => f.partidos.some((p) => !p.jugado));
+    return primeraPendiente !== -1 ? primeraPendiente : fixtureOrdenado.length - 1;
+  }, [fixtureOrdenado]);
+
+  const [indiceFecha, setIndiceFecha] = useState(() => indicePorDefecto);
+
+  useEffect(() => {
+    setIndiceFecha(indicePorDefecto);
+  }, [indicePorDefecto]);
+
+  const fechaActual = fixtureOrdenado[indiceFecha] ?? null;
 
   return (
     <section className="bo-card fixture-card">
@@ -150,12 +167,54 @@ export default function ResultadosTorneo({
       </div>
 
       <div className="fixture-content">
-        {fixtureOrdenado.map((fecha) => (
-          <div key={fecha.numero} className="fixture-fecha">
-            <div className="fixture-fecha-head">Fecha {fecha.numero}</div>
+        {fixtureOrdenado.length > 0 && (
+          <div className="fixture-jornada-nav">
+            <button
+              type="button"
+              className="fixture-jornada-btn"
+              disabled={indiceFecha <= 0}
+              onClick={() => setIndiceFecha((prev) => prev - 1)}
+              aria-label="Fecha anterior"
+            >
+              ← Anterior
+            </button>
+
+            <div className="fixture-jornada-selector">
+              <span className="fixture-jornada-titulo">
+                Fecha {fechaActual?.numero ?? 1} de {fixtureOrdenado.length}
+              </span>
+              <select
+                className="fixture-jornada-select"
+                value={indiceFecha}
+                onChange={(e) => setIndiceFecha(Number(e.target.value))}
+                aria-label="Seleccionar fecha"
+              >
+                {fixtureOrdenado.map((f, i) => (
+                  <option key={f.numero} value={i}>
+                    Fecha {f.numero}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <button
+              type="button"
+              className="fixture-jornada-btn"
+              disabled={indiceFecha >= fixtureOrdenado.length - 1}
+              onClick={() => setIndiceFecha((prev) => prev + 1)}
+              aria-label="Fecha siguiente"
+            >
+              Siguiente →
+            </button>
+          </div>
+        )}
+
+        {fechaActual && (
+          <div className="fixture-fecha">
+            <div className="fixture-fecha-head">Fecha {fechaActual.numero}</div>
 
             <ul className="fixture-partidos">
-              {fecha.partidos.map((p) => {
+              {fechaActual.partidos.map((p) => {
                 const local = equipoPorId(p.equipoLocalId);
                 const visitante = equipoPorId(p.equipoVisitanteId);
                 const b = getBorrador(p);
@@ -257,9 +316,9 @@ export default function ResultadosTorneo({
               })}
             </ul>
           </div>
-        ))}
+        )}
 
-        {fixture.length === 0 && <p className="bo-empty-note">Todavía no se cargó el fixture de este torneo.</p>}
+        {fixtureOrdenado.length === 0 && <p className="bo-empty-note">Todavía no se cargó el fixture de este torneo.</p>}
       </div>
     </section>
   );

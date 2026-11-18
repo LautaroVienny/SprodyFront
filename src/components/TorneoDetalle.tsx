@@ -166,6 +166,8 @@ export default function TorneoDetalle({ id }: { id: string }) {
 
   const [equipoAbierto, setEquipoAbierto] = useState<Equipo | null>(null);
   const [equipos, setEquipos] = useState<Equipo[]>(torneo?.equipos ?? []);
+  const [paginaEquipos, setPaginaEquipos] = useState(1);
+  const EQUIPOS_POR_PAGINA = 10;
   const [fixture, setFixture] = useState<Fecha[]>(torneo?.fixture ?? []);
 
   // Estado de jugadores inscriptos al torneo (participantes)
@@ -245,7 +247,30 @@ export default function TorneoDetalle({ id }: { id: string }) {
     return pendientes;
   }, [fixture, equipos]);
 
+  // Fixture ordenado cronológicamente (Fecha 1 primero, Fecha 2 después, etc.)
+  const fixtureOrdenado = useMemo(() => {
+    return [...fixture].sort((a, b) => a.numero - b.numero);
+  }, [fixture]);
+
+  // Fecha por defecto: la primera con partidos pendientes o la última disponible
+  const indiceFechaPorDefecto = useMemo(() => {
+    if (fixtureOrdenado.length === 0) return 0;
+    const primeraPendiente = fixtureOrdenado.findIndex((f) => f.partidos.some((p) => !p.jugado));
+    return primeraPendiente !== -1 ? primeraPendiente : fixtureOrdenado.length - 1;
+  }, [fixtureOrdenado]);
+
   // Mantener actualizado el objeto torneo en memoria con la cantidad real, el pozo y los pendientes
+  const [indiceFechaFixture, setIndiceFechaFixture] = useState(() => indiceFechaPorDefecto);
+  const fechaActualFixture = fixtureOrdenado[indiceFechaFixture] ?? null;
+
+  const [indiceFechaResultados, setIndiceFechaResultados] = useState(() => indiceFechaPorDefecto);
+  const fechaActualResultados = fixtureOrdenado[indiceFechaResultados] ?? null;
+
+  useEffect(() => {
+    setIndiceFechaFixture(indiceFechaPorDefecto);
+    setIndiceFechaResultados(indiceFechaPorDefecto);
+  }, [indiceFechaPorDefecto]);
+
   useEffect(() => {
     if (!torneo) return;
     torneo.jugadores = participantes.length;
@@ -261,10 +286,12 @@ export default function TorneoDetalle({ id }: { id: string }) {
     return [...equipos].sort((a, b) => a.nombre.localeCompare(b.nombre, "es", { sensitivity: "base" }));
   }, [equipos]);
 
-  // Fixture ordenado con las fechas más recientes/altas primero (ej: Fecha 20 arriba, Fecha 1 abajo)
-  const fixtureOrdenado = useMemo(() => {
-    return [...fixture].sort((a, b) => b.numero - a.numero);
-  }, [fixture]);
+  const totalPaginasEquipos = Math.ceil(equiposOrdenados.length / EQUIPOS_POR_PAGINA) || 1;
+  const equiposPaginados = useMemo(() => {
+    const inicio = (paginaEquipos - 1) * EQUIPOS_POR_PAGINA;
+    return equiposOrdenados.slice(inicio, inicio + EQUIPOS_POR_PAGINA);
+  }, [equiposOrdenados, paginaEquipos]);
+
   // Supervisores asignados a este torneo
   const [todosSupervisores, setTodosSupervisores] = useState<Supervisor[]>(SUPERVISORES);
   const [modalAsignarSupervisor, setModalAsignarSupervisor] = useState(false);
@@ -317,6 +344,21 @@ export default function TorneoDetalle({ id }: { id: string }) {
   const cantidadGanadores: 1 | 2 | 3 = torneo?.cantidadGanadores ?? 3;
   const [rankingPredicciones] = useState<UsuarioPrediccion[]>(PREDICCIONES_MOCK);
   const [perfilUsuarioAbierto, setPerfilUsuarioAbierto] = useState<UsuarioPrediccion | null>(null);
+  const [busquedaRanking, setBusquedaRanking] = useState("");
+  const [paginaRanking, setPaginaRanking] = useState(1);
+  const FILAS_RANKING_POR_PAGINA = 15;
+
+  const rankingFiltrado = useMemo(() => {
+    const texto = busquedaRanking.trim().toLowerCase();
+    if (!texto) return rankingPredicciones;
+    return rankingPredicciones.filter((u) => u.nombre.toLowerCase().includes(texto));
+  }, [rankingPredicciones, busquedaRanking]);
+
+  const totalPaginasRanking = Math.ceil(rankingFiltrado.length / FILAS_RANKING_POR_PAGINA) || 1;
+  const rankingPaginado = useMemo(() => {
+    const inicio = (paginaRanking - 1) * FILAS_RANKING_POR_PAGINA;
+    return rankingFiltrado.slice(inicio, inicio + FILAS_RANKING_POR_PAGINA);
+  }, [rankingFiltrado, paginaRanking]);
 
   // Modal de "Nuevo equipo" / "Editar equipo" (comparten el mismo formulario).
   const [modoFormulario, setModoFormulario] = useState<"nuevo" | "editar" | null>(null);
@@ -683,7 +725,7 @@ export default function TorneoDetalle({ id }: { id: string }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {equiposOrdenados.map((eq) => (
+                  {equiposPaginados.map((eq) => (
                     <tr key={eq.id}>
                       <td>
                         <div className="bo-team-cell">
@@ -721,6 +763,14 @@ export default function TorneoDetalle({ id }: { id: string }) {
                 </tbody>
               </table>
             </div>
+
+            <Paginacion
+              paginaActual={paginaEquipos}
+              totalPaginas={totalPaginasEquipos}
+              totalElementos={equiposOrdenados.length}
+              porPagina={EQUIPOS_POR_PAGINA}
+              onCambiarPagina={(pag) => setPaginaEquipos(pag)}
+            />
           </section>
         )}
 
@@ -734,12 +784,54 @@ export default function TorneoDetalle({ id }: { id: string }) {
             </div>
 
             <div className="fixture-content">
-              {fixtureOrdenado.map((fecha) => (
-                <div key={fecha.numero} className="fixture-fecha">
-                  <div className="fixture-fecha-head">Fecha {fecha.numero}</div>
+              {fixtureOrdenado.length > 0 && (
+                <div className="fixture-jornada-nav">
+                  <button
+                    type="button"
+                    className="fixture-jornada-btn"
+                    disabled={indiceFechaFixture <= 0}
+                    onClick={() => setIndiceFechaFixture((prev) => prev - 1)}
+                    aria-label="Fecha anterior"
+                  >
+                    ← Anterior
+                  </button>
+
+                  <div className="fixture-jornada-selector">
+                    <span className="fixture-jornada-titulo">
+                      Fecha {fechaActualFixture?.numero ?? 1} de {fixtureOrdenado.length}
+                    </span>
+                    <select
+                      className="fixture-jornada-select"
+                      value={indiceFechaFixture}
+                      onChange={(e) => setIndiceFechaFixture(Number(e.target.value))}
+                      aria-label="Seleccionar fecha"
+                    >
+                      {fixtureOrdenado.map((f, i) => (
+                        <option key={f.numero} value={i}>
+                          Fecha {f.numero}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="fixture-jornada-btn"
+                    disabled={indiceFechaFixture >= fixtureOrdenado.length - 1}
+                    onClick={() => setIndiceFechaFixture((prev) => prev + 1)}
+                    aria-label="Fecha siguiente"
+                  >
+                    Siguiente →
+                  </button>
+                </div>
+              )}
+
+              {fechaActualFixture && (
+                <div className="fixture-fecha">
+                  <div className="fixture-fecha-head">Fecha {fechaActualFixture.numero}</div>
 
                   <ul className="fixture-partidos">
-                    {fecha.partidos.map((p) => {
+                    {fechaActualFixture.partidos.map((p) => {
                       const local = equipoPorId(p.equipoLocalId);
                       const visitante = equipoPorId(p.equipoVisitanteId);
                       const golesLocalAgrupados = p.goleadores ? agruparGoleadores(p.goleadores, p.equipoLocalId) : [];
@@ -806,9 +898,9 @@ export default function TorneoDetalle({ id }: { id: string }) {
                     })}
                   </ul>
                 </div>
-              ))}
+              )}
 
-              {fixture.length === 0 && (
+              {fixtureOrdenado.length === 0 && (
                 <p className="bo-empty-note">Todavía no se cargó el fixture de este torneo.</p>
               )}
             </div>
@@ -822,12 +914,54 @@ export default function TorneoDetalle({ id }: { id: string }) {
             </div>
 
             <div className="fixture-content">
-              {fixtureOrdenado.map((fecha) => (
-                <div key={fecha.numero} className="fixture-fecha">
-                  <div className="fixture-fecha-head">Fecha {fecha.numero}</div>
+              {fixtureOrdenado.length > 0 && (
+                <div className="fixture-jornada-nav">
+                  <button
+                    type="button"
+                    className="fixture-jornada-btn"
+                    disabled={indiceFechaResultados <= 0}
+                    onClick={() => setIndiceFechaResultados((prev) => prev - 1)}
+                    aria-label="Fecha anterior"
+                  >
+                    ← Anterior
+                  </button>
+
+                  <div className="fixture-jornada-selector">
+                    <span className="fixture-jornada-titulo">
+                      Fecha {fechaActualResultados?.numero ?? 1} de {fixtureOrdenado.length}
+                    </span>
+                    <select
+                      className="fixture-jornada-select"
+                      value={indiceFechaResultados}
+                      onChange={(e) => setIndiceFechaResultados(Number(e.target.value))}
+                      aria-label="Seleccionar fecha"
+                    >
+                      {fixtureOrdenado.map((f, i) => (
+                        <option key={f.numero} value={i}>
+                          Fecha {f.numero}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="fixture-jornada-btn"
+                    disabled={indiceFechaResultados >= fixtureOrdenado.length - 1}
+                    onClick={() => setIndiceFechaResultados((prev) => prev + 1)}
+                    aria-label="Fecha siguiente"
+                  >
+                    Siguiente →
+                  </button>
+                </div>
+              )}
+
+              {fechaActualResultados && (
+                <div className="fixture-fecha">
+                  <div className="fixture-fecha-head">Fecha {fechaActualResultados.numero}</div>
 
                   <ul className="fixture-partidos">
-                    {fecha.partidos.map((p) => {
+                    {fechaActualResultados.partidos.map((p) => {
                       const local = equipoPorId(p.equipoLocalId);
                       const visitante = equipoPorId(p.equipoVisitanteId);
                       const b = getBorrador(p);
@@ -1056,9 +1190,9 @@ export default function TorneoDetalle({ id }: { id: string }) {
                     })}
                   </ul>
                 </div>
-              ))}
+              )}
 
-              {fixture.length === 0 && (
+              {fixtureOrdenado.length === 0 && (
                 <p className="bo-empty-note">Todavía no se cargó el fixture de este torneo.</p>
               )}
             </div>
@@ -1067,14 +1201,17 @@ export default function TorneoDetalle({ id }: { id: string }) {
 
         {tab === "Participantes" && (
   <>
-    <InscripcionesPendientes
-      torneoId={torneo.id}
-      onAceptar={(ins) => {
-        const nombre = `${ins.nombre} ${ins.apellido}`;
-        setParticipantes((prev) => (prev.includes(nombre) ? prev : [...prev, nombre]));
-        setToastMensaje(`Inscripción de ${nombre} aceptada`);
-      }}
-    />
+    {/* Solo mostramos la sección de solicitudes pendientes si el torneo es privado */}
+    {!(torneo.publico ?? true) && (
+      <InscripcionesPendientes
+        torneoId={torneo.id}
+        onAceptar={(ins) => {
+          const nombre = `${ins.nombre} ${ins.apellido}`;
+          setParticipantes((prev) => (prev.includes(nombre) ? prev : [...prev, nombre]));
+          setToastMensaje(`Inscripción de ${nombre} aceptada`);
+        }}
+      />
+    )}
 
     <section className="bo-card">
       <div className="bo-card-head" style={{ flexWrap: "wrap", gap: ".75rem" }}>
@@ -1259,6 +1396,25 @@ export default function TorneoDetalle({ id }: { id: string }) {
               </div>
             </div>
 
+            <div className="bo-filter-row" style={{ marginBottom: "1rem" }}>
+              <div className="bo-search">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="11" cy="11" r="7" />
+                  <path d="M21 21l-4.3-4.3" />
+                </svg>
+                <input
+                  type="search"
+                  value={busquedaRanking}
+                  onChange={(e) => {
+                    setBusquedaRanking(e.target.value);
+                    setPaginaRanking(1);
+                  }}
+                  placeholder="Buscar participante por nombre…"
+                  aria-label="Buscar participante en el ranking"
+                />
+              </div>
+            </div>
+
             <div className="bo-table-wrap">
               <table className="bo-table">
                 <thead>
@@ -1271,8 +1427,8 @@ export default function TorneoDetalle({ id }: { id: string }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {rankingPredicciones.map((u, index) => {
-                    const puesto = index + 1;
+                  {rankingPaginado.map((u) => {
+                    const puesto = rankingPredicciones.findIndex((x) => x.id === u.id) + 1;
                     const tienePremio = puesto <= cantidadGanadores;
                     const estrellaClase =
                       puesto === 1
@@ -1312,9 +1468,24 @@ export default function TorneoDetalle({ id }: { id: string }) {
                       </tr>
                     );
                   })}
+                  {rankingFiltrado.length === 0 && (
+                    <tr>
+                      <td colSpan={5} className="bo-table-empty">
+                        No se encontraron participantes con esa búsqueda.
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
+
+            <Paginacion
+              paginaActual={paginaRanking}
+              totalPaginas={totalPaginasRanking}
+              totalElementos={rankingFiltrado.length}
+              porPagina={FILAS_RANKING_POR_PAGINA}
+              onCambiarPagina={(pag) => setPaginaRanking(pag)}
+            />
           </section>
         )}
       </main>

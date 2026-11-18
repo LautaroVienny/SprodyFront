@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import BackofficeHeader from "@/components/BackofficeHeader";
+import Paginacion from "@/components/Paginacion";
 import { CloseIcon, EditIcon, PlusIcon, TrashIcon } from "@/components/BackofficeIcons";
 import {
   DEPORTES,
@@ -19,6 +20,8 @@ export default function DeportesPage() {
   const [deporteAEliminar, setDeporteAEliminar] = useState<Deporte | null>(null);
   const [bloqueoEliminarMsg, setBloqueoEliminarMsg] = useState("");
   const [toastMensaje, setToastMensaje] = useState("");
+  const [paginaActual, setPaginaActual] = useState(1);
+  const DEPORTES_POR_PAGINA = 10;
 
   // El toast flotante desaparece solo a los 3 segundos
   useEffect(() => {
@@ -35,6 +38,12 @@ export default function DeportesPage() {
   const [nombre, setNombre] = useState("");
   const [tipoPuntuacion, setTipoPuntuacion] = useState<TipoPuntuacion>("Clásica");
   const [error, setError] = useState("");
+
+  const totalPaginas = Math.ceil(deportes.length / DEPORTES_POR_PAGINA) || 1;
+  const deportesPaginados = useMemo(() => {
+    const inicio = (paginaActual - 1) * DEPORTES_POR_PAGINA;
+    return deportes.slice(inicio, inicio + DEPORTES_POR_PAGINA);
+  }, [deportes, paginaActual]);
 
   function abrirNuevoDeporte() {
     setNombre("");
@@ -141,7 +150,7 @@ export default function DeportesPage() {
                 </tr>
               </thead>
               <tbody>
-                {deportes.map((d) => (
+                {deportesPaginados.map((d) => (
                   <tr key={d.id}>
                     <td>{d.nombre}</td>
                     <td>{d.tipoPuntuacion}</td>
@@ -180,6 +189,14 @@ export default function DeportesPage() {
               </tbody>
             </table>
           </div>
+
+          <Paginacion
+            paginaActual={paginaActual}
+            totalPaginas={totalPaginas}
+            totalElementos={deportes.length}
+            porPagina={DEPORTES_POR_PAGINA}
+            onCambiarPagina={(pag) => setPaginaActual(pag)}
+          />
         </section>
       </main>
 

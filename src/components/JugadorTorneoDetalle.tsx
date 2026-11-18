@@ -18,6 +18,7 @@ import { useAccesoJugador } from "@/lib/jugador-auth";
 import FixtureTorneo from "@/components/FixtureTorneo";
 import TablaPosicionesTorneo from "@/components/TablaPosicionesTorneo";
 import Escudo from "@/components/Escudo";
+import Paginacion from "@/components/Paginacion";
 
 const TABS = ["Fixture", "Predicciones", "Tabla de posiciones", "Ranking de predicciones"] as const;
 type TabId = (typeof TABS)[number];
@@ -96,6 +97,10 @@ export default function JugadorTorneoDetalle({ id }: { id: string }) {
     puntos: number;
   } | null>(null);
 
+  const [busquedaRanking, setBusquedaRanking] = useState("");
+  const [paginaRanking, setPaginaRanking] = useState(1);
+  const FILAS_RANKING_POR_PAGINA = 15;
+
   function setTab(t: TabId) {
     setTabState(t);
     const params = new URLSearchParams(searchParams.toString());
@@ -109,6 +114,48 @@ export default function JugadorTorneoDetalle({ id }: { id: string }) {
     () => (torneo ? rankingDe(torneo, pronosticos) : []),
     [torneo, pronosticos, inscripto]
   );
+
+  // Posición del usuario actual dentro del ranking completo
+  const miPosicionEnRanking = useMemo(() => {
+    const idx = ranking.findIndex((u) => u.esVos);
+    if (idx === -1) return null;
+    return {
+      puesto: idx + 1,
+      fila: ranking[idx],
+    };
+  }, [ranking]);
+
+  const rankingFiltrado = useMemo(() => {
+    const texto = busquedaRanking.trim().toLowerCase();
+    if (!texto) return ranking;
+    return ranking.filter((u) => u.nombre.toLowerCase().includes(texto));
+  }, [ranking, busquedaRanking]);
+
+  const totalPaginasRanking = Math.ceil(rankingFiltrado.length / FILAS_RANKING_POR_PAGINA) || 1;
+  const rankingPaginado = useMemo(() => {
+    const inicio = (paginaRanking - 1) * FILAS_RANKING_POR_PAGINA;
+    return rankingFiltrado.slice(inicio, inicio + FILAS_RANKING_POR_PAGINA);
+  }, [rankingFiltrado, paginaRanking]);
+
+  const fixture = torneo?.fixture ?? [];
+  const fixtureOrdenado = useMemo(() => {
+    return [...fixture].sort((a, b) => a.numero - b.numero);
+  }, [fixture]);
+
+  // Fecha por defecto: la primera con partidos pendientes por jugar o la última disponible
+  const indiceFechaPorDefecto = useMemo(() => {
+    if (fixtureOrdenado.length === 0) return 0;
+    const primeraPendiente = fixtureOrdenado.findIndex((f) => f.partidos.some((p) => !p.jugado));
+    return primeraPendiente !== -1 ? primeraPendiente : fixtureOrdenado.length - 1;
+  }, [fixtureOrdenado]);
+
+  const [indiceFechaPredicciones, setIndiceFechaPredicciones] = useState(() => indiceFechaPorDefecto);
+
+  useEffect(() => {
+    setIndiceFechaPredicciones(indiceFechaPorDefecto);
+  }, [indiceFechaPorDefecto]);
+
+  const fechaActualPredicciones = fixtureOrdenado[indiceFechaPredicciones] ?? null;
 
   if (acceso.estado !== "ok") return null;
 
@@ -131,10 +178,6 @@ export default function JugadorTorneoDetalle({ id }: { id: string }) {
   }
 
   const equipos = torneo.equipos;
-  const fixture = torneo.fixture ?? [];
-  const fixtureOrdenado = useMemo(() => {
-    return [...fixture].sort((a, b) => b.numero - a.numero);
-  }, [fixture]);
   const premiados = torneo.cantidadGanadores ?? 1;
 
   function inscribirme() {
@@ -234,12 +277,54 @@ export default function JugadorTorneoDetalle({ id }: { id: string }) {
             </div>
 
             <div className="fixture-content">
-              {fixtureOrdenado.map((fecha) => (
-                <div key={fecha.numero} className="fixture-fecha">
-                  <div className="fixture-fecha-head">Fecha {fecha.numero}</div>
+              {fixtureOrdenado.length > 0 && (
+                <div className="fixture-jornada-nav">
+                  <button
+                    type="button"
+                    className="fixture-jornada-btn"
+                    disabled={indiceFechaPredicciones <= 0}
+                    onClick={() => setIndiceFechaPredicciones((prev) => prev - 1)}
+                    aria-label="Fecha anterior"
+                  >
+                    ← Anterior
+                  </button>
+
+                  <div className="fixture-jornada-selector">
+                    <span className="fixture-jornada-titulo">
+                      Fecha {fechaActualPredicciones?.numero ?? 1} de {fixtureOrdenado.length}
+                    </span>
+                    <select
+                      className="fixture-jornada-select"
+                      value={indiceFechaPredicciones}
+                      onChange={(e) => setIndiceFechaPredicciones(Number(e.target.value))}
+                      aria-label="Seleccionar fecha"
+                    >
+                      {fixtureOrdenado.map((f, i) => (
+                        <option key={f.numero} value={i}>
+                          Fecha {f.numero}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="fixture-jornada-btn"
+                    disabled={indiceFechaPredicciones >= fixtureOrdenado.length - 1}
+                    onClick={() => setIndiceFechaPredicciones((prev) => prev + 1)}
+                    aria-label="Fecha siguiente"
+                  >
+                    Siguiente →
+                  </button>
+                </div>
+              )}
+
+              {fechaActualPredicciones && (
+                <div className="fixture-fecha">
+                  <div className="fixture-fecha-head">Fecha {fechaActualPredicciones.numero}</div>
 
                   <ul className="fixture-partidos">
-                    {fecha.partidos.map((p) => {
+                    {fechaActualPredicciones.partidos.map((p) => {
                       const local = equipoPorId(p.equipoLocalId);
                       const visitante = equipoPorId(p.equipoVisitanteId);
                       const pronosticoGuardado = pronosticos[p.id];
@@ -372,8 +457,8 @@ export default function JugadorTorneoDetalle({ id }: { id: string }) {
                     })}
                   </ul>
                 </div>
-              ))}
-              {fixture.length === 0 && (
+              )}
+              {fixtureOrdenado.length === 0 && (
                 <p className="bo-empty-note" style={{ padding: "1.5rem 0" }}>
                   Todavía no hay fechas cargadas en este torneo.
                 </p>
@@ -416,6 +501,40 @@ export default function JugadorTorneoDetalle({ id }: { id: string }) {
               </div>
             </div>
 
+            {/* Banner destacado con la posición del jugador logueado */}
+            {miPosicionEnRanking && (
+              <div className="ranking-mi-posicion-banner">
+                <div className="info-usuario">
+                  <span className="puesto-badge">#{miPosicionEnRanking.puesto}</span>
+                  <span>
+                    Tu posición actual: <strong>{miPosicionEnRanking.fila.nombre}</strong> (Vos)
+                  </span>
+                </div>
+                <div className="puntos-badge">
+                  {miPosicionEnRanking.fila.puntos} pts
+                </div>
+              </div>
+            )}
+
+            <div className="bo-filter-row" style={{ marginBottom: "1rem" }}>
+              <div className="bo-search">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="11" cy="11" r="7" />
+                  <path d="M21 21l-4.3-4.3" />
+                </svg>
+                <input
+                  type="search"
+                  value={busquedaRanking}
+                  onChange={(e) => {
+                    setBusquedaRanking(e.target.value);
+                    setPaginaRanking(1);
+                  }}
+                  placeholder="Buscar participante por nombre…"
+                  aria-label="Buscar participante en el ranking"
+                />
+              </div>
+            </div>
+
             <div className="bo-table-wrap">
               <table className="bo-table">
                 <thead>
@@ -428,8 +547,8 @@ export default function JugadorTorneoDetalle({ id }: { id: string }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {ranking.map((u, index) => {
-                    const puesto = index + 1;
+                  {rankingPaginado.map((u) => {
+                    const puesto = ranking.findIndex((x) => x.id === u.id) + 1;
                     const tienePremio = puesto <= premiados;
                     const estrellaClase =
                       puesto === 1
@@ -486,16 +605,26 @@ export default function JugadorTorneoDetalle({ id }: { id: string }) {
                       </tr>
                     );
                   })}
-                  {ranking.length === 0 && (
+                  {rankingFiltrado.length === 0 && (
                     <tr>
                       <td colSpan={5} className="bo-table-empty">
-                        Todavía no hay jugadores en el ranking.
+                        {busquedaRanking
+                          ? "No se encontraron participantes con esa búsqueda."
+                          : "Todavía no hay jugadores en el ranking."}
                       </td>
                     </tr>
                   )}
                 </tbody>
               </table>
             </div>
+
+            <Paginacion
+              paginaActual={paginaRanking}
+              totalPaginas={totalPaginasRanking}
+              totalElementos={rankingFiltrado.length}
+              porPagina={FILAS_RANKING_POR_PAGINA}
+              onCambiarPagina={(pag) => setPaginaRanking(pag)}
+            />
           </section>
         )}
       </main>

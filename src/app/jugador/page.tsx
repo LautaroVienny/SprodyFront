@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import JugadorHeader from "@/components/JugadorHeader";
 import TorneoCard from "@/components/TorneoCard";
+import Paginacion from "@/components/Paginacion";
 import { SearchIcon } from "@/components/BackofficeIcons";
 import {
   esFavorito,
@@ -36,6 +37,8 @@ export default function MisTorneosPage() {
   const [ciudadSeleccionada, setCiudadSeleccionada] = useState("Todas");
   const [priorizarFavoritos, setPriorizarFavoritos] = useState(false);
   const [, setVersionFavoritos] = useState(0);
+  const [paginaActual, setPaginaActual] = useState(1);
+  const TORNEOS_POR_PAGINA = 12;
 
   // Escuchar si se cambia un favorito en otra pestaña o pantalla
   useEffect(() => {
@@ -82,6 +85,12 @@ export default function MisTorneosPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [busqueda, ciudadSeleccionada, priorizarFavoritos, torneosBase]);
 
+  const totalPaginas = Math.ceil(torneos.length / TORNEOS_POR_PAGINA) || 1;
+  const torneosPaginados = useMemo(() => {
+    const inicio = (paginaActual - 1) * TORNEOS_POR_PAGINA;
+    return torneos.slice(inicio, inicio + TORNEOS_POR_PAGINA);
+  }, [torneos, paginaActual]);
+
   if (acceso.estado !== "ok") return null;
 
   return (
@@ -102,7 +111,10 @@ export default function MisTorneosPage() {
             <input
               type="search"
               value={busqueda}
-              onChange={(e) => setBusqueda(e.target.value)}
+              onChange={(e) => {
+                setBusqueda(e.target.value);
+                setPaginaActual(1);
+              }}
               placeholder="Buscar por nombre, deporte…"
               aria-label="Buscar torneos por nombre"
             />
@@ -116,7 +128,10 @@ export default function MisTorneosPage() {
               id="filtro-ciudad-mis-torneos"
               className="bo-input bo-select-pill"
               value={ciudadSeleccionada}
-              onChange={(e) => setCiudadSeleccionada(e.target.value)}
+              onChange={(e) => {
+                setCiudadSeleccionada(e.target.value);
+                setPaginaActual(1);
+              }}
               aria-label="Filtrar por ciudad"
             >
               {ciudadesDisponibles.map((c) => (
@@ -141,17 +156,27 @@ export default function MisTorneosPage() {
         </div>
 
         {torneos.length > 0 ? (
-          <div className="jg-card-grid">
-            {torneos.map((t) => (
-              <TorneoCard
-                key={t.id}
-                torneo={t}
-                href={`/jugador/torneos/${t.id}`}
-                destacado={`${puntosDelJugadorEn(t, pronosticos)} pts`}
-                onToggleFavorito={() => setVersionFavoritos((v) => v + 1)}
-              />
-            ))}
-          </div>
+          <>
+            <div className="jg-card-grid">
+              {torneosPaginados.map((t) => (
+                <TorneoCard
+                  key={t.id}
+                  torneo={t}
+                  href={`/jugador/torneos/${t.id}`}
+                  destacado={`${puntosDelJugadorEn(t, pronosticos)} pts`}
+                  onToggleFavorito={() => setVersionFavoritos((v) => v + 1)}
+                />
+              ))}
+            </div>
+
+            <Paginacion
+              paginaActual={paginaActual}
+              totalPaginas={totalPaginas}
+              totalElementos={torneos.length}
+              porPagina={TORNEOS_POR_PAGINA}
+              onCambiarPagina={(pag) => setPaginaActual(pag)}
+            />
+          </>
         ) : (
           <section className="bo-card jg-empty">
             {busqueda ? (

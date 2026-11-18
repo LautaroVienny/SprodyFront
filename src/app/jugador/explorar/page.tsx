@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import JugadorHeader from "@/components/JugadorHeader";
 import TorneoCard from "@/components/TorneoCard";
+import Paginacion from "@/components/Paginacion";
 import { CloseIcon, SearchIcon } from "@/components/BackofficeIcons";
 import type { Torneo } from "@/data/torneos";
 import { useAccesoJugador } from "@/lib/jugador-auth";
@@ -20,6 +21,8 @@ export default function ExplorarTorneosPage() {
   const acceso = useAccesoJugador();
   const [busqueda, setBusqueda] = useState("");
   const [ciudadSeleccionada, setCiudadSeleccionada] = useState("Todas");
+  const [paginaActual, setPaginaActual] = useState(1);
+  const TORNEOS_POR_PAGINA = 12;
   const [torneoAbierto, setTorneoAbierto] = useState<Torneo | null>(null);
   const [toastMensaje, setToastMensaje] = useState<string | null>(null);
   const [, setVersionInscripciones] = useState(0);
@@ -47,6 +50,12 @@ export default function ExplorarTorneosPage() {
       return coincideTexto && coincideCiudad;
     });
   }, [busqueda, ciudadSeleccionada, torneos]);
+
+  const totalPaginas = Math.ceil(visibles.length / TORNEOS_POR_PAGINA) || 1;
+  const torneosPaginados = useMemo(() => {
+    const inicio = (paginaActual - 1) * TORNEOS_POR_PAGINA;
+    return visibles.slice(inicio, inicio + TORNEOS_POR_PAGINA);
+  }, [visibles, paginaActual]);
 
   function inscribirme(t: Torneo) {
     inscribirEnTorneo(t.id);
@@ -78,7 +87,10 @@ export default function ExplorarTorneosPage() {
             <input
               type="search"
               value={busqueda}
-              onChange={(e) => setBusqueda(e.target.value)}
+              onChange={(e) => {
+                setBusqueda(e.target.value);
+                setPaginaActual(1);
+              }}
               placeholder="Buscar por nombre, deporte…"
               aria-label="Buscar torneos por nombre o deporte"
             />
@@ -92,7 +104,10 @@ export default function ExplorarTorneosPage() {
               id="filtro-ciudad-explorar"
               className="bo-input bo-select-pill"
               value={ciudadSeleccionada}
-              onChange={(e) => setCiudadSeleccionada(e.target.value)}
+              onChange={(e) => {
+                setCiudadSeleccionada(e.target.value);
+                setPaginaActual(1);
+              }}
               aria-label="Filtrar por ciudad"
             >
               {ciudadesDisponibles.map((c) => (
@@ -105,17 +120,27 @@ export default function ExplorarTorneosPage() {
         </div>
 
         {visibles.length > 0 ? (
-          <div className="jg-card-grid">
-            {visibles.map((t) => (
-              <TorneoCard
-                key={t.id}
-                torneo={t}
-                onClick={() => setTorneoAbierto(t)}
-                destacado={estaInscripto(t.id) ? "✓ Inscripto" : undefined}
-                ocultarFavorito={true}
-              />
-            ))}
-          </div>
+          <>
+            <div className="jg-card-grid">
+              {torneosPaginados.map((t) => (
+                <TorneoCard
+                  key={t.id}
+                  torneo={t}
+                  onClick={() => setTorneoAbierto(t)}
+                  destacado={estaInscripto(t.id) ? "✓ Inscripto" : undefined}
+                  ocultarFavorito={true}
+                />
+              ))}
+            </div>
+
+            <Paginacion
+              paginaActual={paginaActual}
+              totalPaginas={totalPaginas}
+              totalElementos={visibles.length}
+              porPagina={TORNEOS_POR_PAGINA}
+              onCambiarPagina={(pag) => setPaginaActual(pag)}
+            />
+          </>
         ) : (
           <section className="bo-card">
             <p className="bo-empty-note" style={{ paddingBottom: "1rem" }}>

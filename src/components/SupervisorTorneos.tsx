@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { torneosDeSupervisor, useAccesoSupervisor } from "@/lib/supervisor";
 import { pillClase, pillVisibilidad } from "@/lib/estado-torneo";
+import Paginacion from "@/components/Paginacion";
 import type { Torneo } from "@/data/torneos";
 
 type Filtro = "Todos" | "Activos" | "Próximos" | "Finalizados";
@@ -23,6 +24,8 @@ export default function SupervisorTorneos() {
   const acceso = useAccesoSupervisor();
   const [filtro, setFiltro] = useState<Filtro>("Todos");
   const [busqueda, setBusqueda] = useState("");
+  const [paginaActual, setPaginaActual] = useState(1);
+  const TORNEOS_POR_PAGINA = 10;
 
   const supervisor = acceso.estado === "ok" ? acceso.supervisor : null;
 
@@ -33,6 +36,12 @@ export default function SupervisorTorneos() {
       (t) => coincideFiltro(t, filtro) && (texto === "" || t.nombre.toLowerCase().includes(texto))
     );
   }, [supervisor, filtro, busqueda]);
+
+  const totalPaginas = Math.ceil(visibles.length / TORNEOS_POR_PAGINA) || 1;
+  const torneosPaginados = useMemo(() => {
+    const inicio = (paginaActual - 1) * TORNEOS_POR_PAGINA;
+    return visibles.slice(inicio, inicio + TORNEOS_POR_PAGINA);
+  }, [visibles, paginaActual]);
 
   if (!supervisor) return null;
 
@@ -45,7 +54,15 @@ export default function SupervisorTorneos() {
       <div className="bo-filter-row">
         <div className="bo-tabs" role="group" aria-label="Filtrar torneos por estado">
           {filtros.map((f) => (
-            <button key={f} type="button" aria-pressed={filtro === f} onClick={() => setFiltro(f)}>
+            <button
+              key={f}
+              type="button"
+              aria-pressed={filtro === f}
+              onClick={() => {
+                setFiltro(f);
+                setPaginaActual(1);
+              }}
+            >
               {f}
             </button>
           ))}
@@ -59,7 +76,10 @@ export default function SupervisorTorneos() {
           <input
             type="search"
             value={busqueda}
-            onChange={(e) => setBusqueda(e.target.value)}
+            onChange={(e) => {
+              setBusqueda(e.target.value);
+              setPaginaActual(1);
+            }}
             placeholder="Buscar torneo…"
             aria-label="Buscar torneo"
           />
@@ -80,7 +100,7 @@ export default function SupervisorTorneos() {
               </tr>
             </thead>
             <tbody>
-              {visibles.map((t) => {
+              {torneosPaginados.map((t) => {
                 const vis = pillVisibilidad(t.publico);
                 return (
                   <tr
@@ -113,6 +133,14 @@ export default function SupervisorTorneos() {
             </tbody>
           </table>
         </div>
+
+        <Paginacion
+          paginaActual={paginaActual}
+          totalPaginas={totalPaginas}
+          totalElementos={visibles.length}
+          porPagina={TORNEOS_POR_PAGINA}
+          onCambiarPagina={(pag) => setPaginaActual(pag)}
+        />
       </section>
     </>
   );

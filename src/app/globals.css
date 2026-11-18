@@ -1088,8 +1088,67 @@ select.bo-input {
 /* ---------- Equipos: grupo de botones (Editar / Ver equipo) ---------- */
 .bo-table-action-group { display: inline-flex; gap: .5rem; }
 
-/* ---------- Fixture ---------- */
-.fixture-content { max-width: 760px; margin: 0 auto; }
+/* Selector de fechas / jornadas (Paginación de fixture y resultados) */
+.fixture-jornada-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  background: var(--carbon);
+  color: #fff;
+  padding: 0.5rem 0.85rem;
+  border-radius: 12px;
+  margin-bottom: 1.25rem;
+}
+
+.fixture-jornada-btn {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #fff;
+  border-radius: 8px;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  transition: all 0.15s ease;
+}
+
+.fixture-jornada-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.15);
+  border-color: #fff;
+}
+
+.fixture-jornada-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.fixture-jornada-selector {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.fixture-jornada-titulo {
+  font-weight: 800;
+  font-size: 0.95rem;
+  letter-spacing: 0.02em;
+  color: var(--lima);
+}
+
+.fixture-jornada-select {
+  background: var(--carbon-2, #181b1e);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 6px;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
 
 .fixture-fecha { margin-bottom: 1.75rem; }
 .fixture-fecha:last-child { margin-bottom: 0; }
@@ -1843,9 +1902,55 @@ select.bo-input {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
+  font-size: 0.88rem;
+  color: var(--suave-oscuro);
+  text-decoration: none;
+  font-weight: 600;
+  margin-bottom: 0.75rem;
   transition: color 0.15s ease;
 }
 
 .bo-breadcrumb-back:hover {
-  color: var(--carbon) !important;
+  color: var(--carbon);
 }
+
+/* Banner de posición destacada del usuario en el ranking */
+.ranking-mi-posicion-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.5rem 0.85rem;
+  margin-bottom: 0.85rem;
+  border-radius: 8px;
+  background: rgba(190, 242, 100, 0.12);
+  border: 1px solid rgba(163, 230, 53, 0.45);
+}
+
+.ranking-mi-posicion-banner .info-usuario {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.82rem;
+  color: var(--carbon);
+}
+
+.ranking-mi-posicion-banner .puesto-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.15rem 0.45rem;
+  border-radius: 4px;
+  background: var(--carbon);
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.76rem;
+}
+
+.ranking-mi-posicion-banner .puntos-badge {
+  font-weight: 700;
+  font-size: 0.85rem;
+  color: var(--carbon);
+}
+
