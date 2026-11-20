@@ -33,6 +33,7 @@ export const MAX_LONGITUD_CIUDAD = 60;
 export const MAX_LONGITUD_DIRECCION = 120;
 export const MAX_LONGITUD_ALIAS = 50;
 export const MAX_LONGITUD_COSTO = 30;
+export const MAX_LONGITUD_POZO = 40;
 
 /**
  * Sanitiza un string:

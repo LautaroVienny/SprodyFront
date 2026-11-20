@@ -52,3 +52,17 @@ export interface ResetPasswordPayload {
   contrasena: string;
   confirmarContrasena: string;
 }
+
+export interface ChangePasswordPayload {
+  contrasenaActual: string;
+  contrasenaNueva: string;
+}
+
+export interface UpdateProfilePayload {
+  nombre?: string;
+  apellido?: string;
+  fechaNacimiento?: string;
+  paisId?: number;
+  provinciaId?: number;
+  ciudadId?: number;
+}

@@ -24,6 +24,7 @@ import {
   MAX_LONGITUD_COSTO,
   MAX_LONGITUD_DIRECCION,
   MAX_LONGITUD_NOMBRE_TORNEO,
+  MAX_LONGITUD_POZO,
   sanitizarTexto,
 } from "@/lib/validaciones";
 
@@ -91,6 +92,7 @@ function TorneosContenido() {
   const [puntuacion, setPuntuacion] = useState("Clásica");
   const [cierre, setCierre] = useState("30 min antes del arranque");
   const [premios, setPremios] = useState("Solo al primero");
+  const [pozo, setPozo] = useState("");
   const [costoInscripcion, setCostoInscripcion] = useState("");
   const [aliasTransferencia, setAliasTransferencia] = useState("");
   const [ciudad, setCiudad] = useState("");
@@ -149,6 +151,7 @@ function TorneosContenido() {
         ? "Primero y segundo"
         : "Solo al primero"
     );
+    setPozo(t.pozo ?? "");
     setCostoInscripcion(t.costoInscripcion ?? "");
     setAliasTransferencia(t.aliasTransferencia ?? "");
     setCiudad(t.ciudad ?? "");
@@ -168,6 +171,7 @@ function TorneosContenido() {
     const nombreLimpio = sanitizarTexto(nombre, MAX_LONGITUD_NOMBRE_TORNEO);
     const ciudadLimpia = sanitizarTexto(ciudad, MAX_LONGITUD_CIUDAD);
     const direccionLimpia = sanitizarTexto(direccion, MAX_LONGITUD_DIRECCION);
+    const pozoLimpio = sanitizarTexto(pozo, MAX_LONGITUD_POZO);
     const costoLimpio = sanitizarTexto(costoInscripcion, MAX_LONGITUD_COSTO);
     const aliasLimpio = sanitizarTexto(aliasTransferencia, MAX_LONGITUD_ALIAS);
 
@@ -183,16 +187,20 @@ function TorneosContenido() {
       cantidadGanadores = 3;
     }
 
+    const esPublico = visibilidad === "publico";
+
     const datosActualizados: Partial<Torneo> = {
       nombre: nombreLimpio,
       deporte,
-      publico: visibilidad === "publico",
-      costoInscripcion: costoLimpio || undefined,
-      aliasTransferencia: aliasLimpio || undefined,
+      publico: esPublico,
+      costoInscripcion: esPublico ? undefined : costoLimpio || undefined,
+      aliasTransferencia: esPublico ? undefined : aliasLimpio || undefined,
       ciudad: ciudadLimpia || undefined,
       direccion: direccionLimpia || undefined,
       cantidadGanadores,
-      pozo: calcularPozo(costoLimpio || undefined, torneoEditando.jugadores),
+      pozo: esPublico
+        ? pozoLimpio || "Sin pozo monetario"
+        : calcularPozo(costoLimpio || undefined, torneoEditando.jugadores),
     };
 
     actualizarTorneo(torneoEditando.id, datosActualizados);
@@ -558,37 +566,57 @@ function TorneosContenido() {
                   </select>
                 </div>
 
-                <div className="bo-field">
-                  <label htmlFor="edit-t-costo">Valor de la inscripción</label>
-                  <input
-                    id="edit-t-costo"
-                    className="bo-input"
-                    type="text"
-                    value={costoInscripcion}
-                    onChange={(e) => setCostoInscripcion(e.target.value.slice(0, MAX_LONGITUD_COSTO))}
-                    maxLength={MAX_LONGITUD_COSTO}
-                    placeholder="Ej: $5.000 o Gratis"
-                  />
-                  <p className="bo-field-hint">
-                    Monto de inscripción (máx. {MAX_LONGITUD_COSTO}).
-                  </p>
-                </div>
+                {visibilidad === "publico" ? (
+                  <div className="bo-field">
+                    <label htmlFor="edit-t-pozo">Pozo total asignado</label>
+                    <input
+                      id="edit-t-pozo"
+                      className="bo-input"
+                      type="text"
+                      value={pozo}
+                      onChange={(e) => setPozo(e.target.value.slice(0, MAX_LONGITUD_POZO))}
+                      maxLength={MAX_LONGITUD_POZO}
+                      placeholder="Ej: $100.000 o Sin pozo monetario"
+                    />
+                    <p className="bo-field-hint">
+                      Monto total de premios asignado por el organizador (máx. {MAX_LONGITUD_POZO}).
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    <div className="bo-field">
+                      <label htmlFor="edit-t-costo">Valor de la inscripción</label>
+                      <input
+                        id="edit-t-costo"
+                        className="bo-input"
+                        type="text"
+                        value={costoInscripcion}
+                        onChange={(e) => setCostoInscripcion(e.target.value.slice(0, MAX_LONGITUD_COSTO))}
+                        maxLength={MAX_LONGITUD_COSTO}
+                        placeholder="Ej: $5.000 o Gratis"
+                      />
+                      <p className="bo-field-hint">
+                        Monto de inscripción (máx. {MAX_LONGITUD_COSTO}).
+                      </p>
+                    </div>
 
-                <div className="bo-field">
-                  <label htmlFor="edit-t-alias">Alias de transferencia</label>
-                  <input
-                    id="edit-t-alias"
-                    className="bo-input"
-                    type="text"
-                    value={aliasTransferencia}
-                    onChange={(e) => setAliasTransferencia(e.target.value.slice(0, MAX_LONGITUD_ALIAS))}
-                    maxLength={MAX_LONGITUD_ALIAS}
-                    placeholder="Ej: torneo.sprody.mp"
-                  />
-                  <p className="bo-field-hint">
-                    Alias o CVU para pagar (máx. {MAX_LONGITUD_ALIAS}).
-                  </p>
-                </div>
+                    <div className="bo-field">
+                      <label htmlFor="edit-t-alias">Alias de transferencia</label>
+                      <input
+                        id="edit-t-alias"
+                        className="bo-input"
+                        type="text"
+                        value={aliasTransferencia}
+                        onChange={(e) => setAliasTransferencia(e.target.value.slice(0, MAX_LONGITUD_ALIAS))}
+                        maxLength={MAX_LONGITUD_ALIAS}
+                        placeholder="Ej: torneo.sprody.mp"
+                      />
+                      <p className="bo-field-hint">
+                        Alias o CVU para pagar (máx. {MAX_LONGITUD_ALIAS}).
+                      </p>
+                    </div>
+                  </>
+                )}
               </div>
 
               <div className="modal-form-actions">

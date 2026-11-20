@@ -11,6 +11,7 @@ import {
   MAX_LONGITUD_COSTO,
   MAX_LONGITUD_DIRECCION,
   MAX_LONGITUD_NOMBRE_TORNEO,
+  MAX_LONGITUD_POZO,
   sanitizarTexto,
 } from "@/lib/validaciones";
 
@@ -25,6 +26,7 @@ export default function NuevoTorneoPage() {
   const [puntuacion, setPuntuacion] = useState("Clásica");
   const [cierre, setCierre] = useState("30 min antes del arranque");
   const [premios, setPremios] = useState("Solo al primero");
+  const [pozo, setPozo] = useState("");
   const [costoInscripcion, setCostoInscripcion] = useState("");
   const [aliasTransferencia, setAliasTransferencia] = useState("");
   const [ciudad, setCiudad] = useState("");
@@ -231,37 +233,57 @@ export default function NuevoTorneoPage() {
               </select>
             </div>
 
-            <div className="bo-field">
-              <label htmlFor="t-costo">Valor de la inscripción</label>
-              <input
-                id="t-costo"
-                className="bo-input"
-                type="text"
-                value={costoInscripcion}
-                onChange={(e) => setCostoInscripcion(e.target.value.slice(0, MAX_LONGITUD_COSTO))}
-                maxLength={MAX_LONGITUD_COSTO}
-                placeholder="Ej: $5.000 o Gratis"
-              />
-              <p className="bo-field-hint">
-                Monto que debe abonar cada jugador para participar del torneo (máx. {MAX_LONGITUD_COSTO}).
-              </p>
-            </div>
+            {visibilidad === "publico" ? (
+              <div className="bo-field">
+                <label htmlFor="t-pozo">Pozo total asignado</label>
+                <input
+                  id="t-pozo"
+                  className="bo-input"
+                  type="text"
+                  value={pozo}
+                  onChange={(e) => setPozo(e.target.value.slice(0, MAX_LONGITUD_POZO))}
+                  maxLength={MAX_LONGITUD_POZO}
+                  placeholder="Ej: $100.000 o Sin pozo monetario"
+                />
+                <p className="bo-field-hint">
+                  Monto total de premios asignado por el organizador o sponsors (máx. {MAX_LONGITUD_POZO}).
+                </p>
+              </div>
+            ) : (
+              <>
+                <div className="bo-field">
+                  <label htmlFor="t-costo">Valor de la inscripción</label>
+                  <input
+                    id="t-costo"
+                    className="bo-input"
+                    type="text"
+                    value={costoInscripcion}
+                    onChange={(e) => setCostoInscripcion(e.target.value.slice(0, MAX_LONGITUD_COSTO))}
+                    maxLength={MAX_LONGITUD_COSTO}
+                    placeholder="Ej: $5.000 o Gratis"
+                  />
+                  <p className="bo-field-hint">
+                    Monto que debe abonar cada jugador para participar del torneo (máx. {MAX_LONGITUD_COSTO}).
+                  </p>
+                </div>
 
-            <div className="bo-field">
-              <label htmlFor="t-alias">Alias de transferencia</label>
-              <input
-                id="t-alias"
-                className="bo-input"
-                type="text"
-                value={aliasTransferencia}
-                onChange={(e) => setAliasTransferencia(e.target.value.slice(0, MAX_LONGITUD_ALIAS))}
-                maxLength={MAX_LONGITUD_ALIAS}
-                placeholder="Ej: torneo.sprody.mp"
-              />
-              <p className="bo-field-hint">
-                Alias bancario o CVU donde los jugadores deben transferir el dinero (máx. {MAX_LONGITUD_ALIAS}).
-              </p>
-            </div>
+                <div className="bo-field">
+                  <label htmlFor="t-alias">Alias de transferencia</label>
+                  <input
+                    id="t-alias"
+                    className="bo-input"
+                    type="text"
+                    value={aliasTransferencia}
+                    onChange={(e) => setAliasTransferencia(e.target.value.slice(0, MAX_LONGITUD_ALIAS))}
+                    maxLength={MAX_LONGITUD_ALIAS}
+                    placeholder="Ej: torneo.sprody.mp"
+                  />
+                  <p className="bo-field-hint">
+                    Alias bancario o CVU donde los jugadores deben transferir el dinero (máx. {MAX_LONGITUD_ALIAS}).
+                  </p>
+                </div>
+              </>
+            )}
           </div>
 
           <div className="bo-form-actions">

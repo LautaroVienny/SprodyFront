@@ -6,6 +6,8 @@ import {
   ForgotPasswordPayload,
   ResetPasswordPayload,
   UsuarioResponse,
+  ChangePasswordPayload,
+  UpdateProfilePayload,
 } from "./types/auth"; // 
 
 import { CrearTorneoPayload, TorneoCreadoResponse, GenerarInvitacionResponse, 
@@ -169,5 +171,44 @@ export async function apiResolverInvitacion(token: string): Promise<ResolverInvi
     throw new Error(data.message || "Invitación no válida o expirada");
   }
 
+  return data;
+}
+
+// Cambiar contraseña estando logueado
+export async function apiChangePassword(payload: ChangePasswordPayload): Promise<AuthResponse> {
+  const res = await fetch(`${API_URL}/auth/change-password`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(payload),
+  });
+
+  const data = await res.json();
+  if (!res.ok) {
+    // Si el backend responde con la lista detallada de errores (ej: errors: [{ field, message }])
+    if (Array.isArray(data.errors) && data.errors.length > 0) {
+      throw new Error(data.errors[0].message || data.message || "Error al cambiar la contraseña");
+    }
+    throw new Error(data.message || "Error al cambiar la contraseña");
+  }
+  return data;
+}
+
+// Actualizar datos del perfil de usuario
+export async function apiUpdateProfile(usuarioId: string, payload: UpdateProfilePayload): Promise<UsuarioResponse> {
+  const res = await fetch(`${API_URL}/usuarios/${usuarioId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(payload),
+  });
+
+  const data = await res.json();
+  if (!res.ok) {
+    if (Array.isArray(data.errors) && data.errors.length > 0) {
+      throw new Error(data.errors[0].message || data.message || "Error al actualizar el perfil");
+    }
+    throw new Error(data.message || "Error al actualizar el perfil");
+  }
   return data;
 }
