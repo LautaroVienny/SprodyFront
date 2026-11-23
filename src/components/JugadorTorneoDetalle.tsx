@@ -20,6 +20,7 @@ import TablaPosicionesTorneo from "@/components/TablaPosicionesTorneo";
 import Escudo from "@/components/Escudo";
 import Paginacion from "@/components/Paginacion";
 import { apiUnirseTorneo } from "@/lib/api";
+import { sanitizarMarcador } from "@/lib/validaciones";
 
 const TABS = ["Fixture", "Predicciones", "Tabla de posiciones", "Ranking de predicciones"] as const;
 type TabId = (typeof TABS)[number];
@@ -242,6 +243,8 @@ async function inscribirme() {
 
   function handleGuardarPronostico(p: PartidoFixture) {
     const b = getBorrador(p);
+    if (!b.golesLocal.trim() || !b.golesVisitante.trim()) return;
+
     const nLocal = parseInt(b.golesLocal, 10);
     const nVisitante = parseInt(b.golesVisitante, 10);
     if (isNaN(nLocal) || isNaN(nVisitante) || nLocal < 0 || nVisitante < 0) return;
@@ -250,6 +253,7 @@ async function inscribirme() {
     guardarPronostico(p.id, valor);
     setPronosticos((prev) => ({ ...prev, [p.id]: valor }));
     setEditando((prev) => prev.filter((x) => x !== p.id));
+    setToastMensaje("Pronóstico guardado exitosamente");
   }
 
   function activarEdicion(p: PartidoFixture) {
@@ -391,24 +395,44 @@ async function inscribirme() {
                               {estaEditando ? (
                                 <span className="resultado-marcador-edit">
                                   <input
-                                    type="number"
-                                    min={0}
+                                    type="text"
+                                    inputMode="numeric"
+                                    pattern="[0-9]*"
+                                    maxLength={3}
                                     className="resultado-score-input"
                                     value={b.golesLocal}
                                     onChange={(e) =>
-                                      actualizarBorrador(p, { golesLocal: e.target.value })
+                                      actualizarBorrador(p, {
+                                        golesLocal: sanitizarMarcador(e.target.value, 3),
+                                      })
                                     }
+                                    onKeyDown={(e) => {
+                                      if (["e", "E", "+", "-", "."].includes(e.key)) {
+                                        e.preventDefault();
+                                      }
+                                    }}
+                                    placeholder="0"
                                     aria-label={`Goles de ${local?.nombre ?? "equipo local"}`}
                                   />
                                   <span>-</span>
                                   <input
-                                    type="number"
-                                    min={0}
+                                    type="text"
+                                    inputMode="numeric"
+                                    pattern="[0-9]*"
+                                    maxLength={3}
                                     className="resultado-score-input"
                                     value={b.golesVisitante}
                                     onChange={(e) =>
-                                      actualizarBorrador(p, { golesVisitante: e.target.value })
+                                      actualizarBorrador(p, {
+                                        golesVisitante: sanitizarMarcador(e.target.value, 3),
+                                      })
                                     }
+                                    onKeyDown={(e) => {
+                                      if (["e", "E", "+", "-", "."].includes(e.key)) {
+                                        e.preventDefault();
+                                      }
+                                    }}
+                                    placeholder="0"
                                     aria-label={`Goles de ${visitante?.nombre ?? "equipo visitante"}`}
                                   />
                                 </span>

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Equipo, Fecha, Goleador, PartidoFixture } from "@/data/torneos";
 import Escudo from "@/components/Escudo";
+import { sanitizarMarcador } from "@/lib/validaciones";
 
 export type ResultadoCargado = {
   golesLocal: number;
@@ -240,18 +241,44 @@ export default function ResultadosTorneo({
                             <input
                               type="text"
                               inputMode="numeric"
+                              pattern="[0-9]*"
+                              maxLength={3}
                               className="resultado-score-input"
                               value={b.golesLocal}
-                              onChange={(e) => actualizar(p, { golesLocal: soloDigitos(e.target.value), mostrandoGoleadores: false })}
+                              onChange={(e) =>
+                                actualizar(p, {
+                                  golesLocal: sanitizarMarcador(e.target.value, 3),
+                                  mostrandoGoleadores: false,
+                                })
+                              }
+                              onKeyDown={(e) => {
+                                if (["e", "E", "+", "-", "."].includes(e.key)) {
+                                  e.preventDefault();
+                                }
+                              }}
+                              placeholder="0"
                               aria-label={`Goles de ${local?.nombre ?? "equipo local"}`}
                             />
                             <span>-</span>
                             <input
                               type="text"
                               inputMode="numeric"
+                              pattern="[0-9]*"
+                              maxLength={3}
                               className="resultado-score-input"
                               value={b.golesVisitante}
-                              onChange={(e) => actualizar(p, { golesVisitante: soloDigitos(e.target.value), mostrandoGoleadores: false })}
+                              onChange={(e) =>
+                                actualizar(p, {
+                                  golesVisitante: sanitizarMarcador(e.target.value, 3),
+                                  mostrandoGoleadores: false,
+                                })
+                              }
+                              onKeyDown={(e) => {
+                                if (["e", "E", "+", "-", "."].includes(e.key)) {
+                                  e.preventDefault();
+                                }
+                              }}
+                              placeholder="0"
                               aria-label={`Goles de ${visitante?.nombre ?? "equipo visitante"}`}
                             />
                           </span>

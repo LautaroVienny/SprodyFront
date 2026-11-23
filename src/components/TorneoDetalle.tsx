@@ -12,6 +12,7 @@ import { calcularTablaPosiciones } from "@/lib/posiciones";
 import { pillVisibilidad } from "@/lib/estado-torneo";
 import Paginacion from "@/components/Paginacion";
 import { apiListarSupervisores, apiAsignarSupervisor, apiQuitarSupervisor } from "@/lib/api";
+import { sanitizarMarcador } from "@/lib/validaciones";
 
 const DIAS_SEMANA = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
 
@@ -1046,27 +1047,46 @@ export default function TorneoDetalle({ id }: { id: string }) {
                               {estaEditando ? (
                                 <span className="resultado-marcador-edit">
                                   <input
-                                    type="number"
-                                    min={0}
+                                    type="text"
+                                    inputMode="numeric"
+                                    pattern="[0-9]*"
+                                    maxLength={3}
                                     className="resultado-score-input"
                                     value={b.golesLocal}
                                     onChange={(e) =>
-                                      actualizarBorrador(p, { golesLocal: e.target.value, mostrandoGoleadores: false })
+                                      actualizarBorrador(p, {
+                                        golesLocal: sanitizarMarcador(e.target.value, 3),
+                                        mostrandoGoleadores: false,
+                                      })
                                     }
+                                    onKeyDown={(e) => {
+                                      if (["e", "E", "+", "-", "."].includes(e.key)) {
+                                        e.preventDefault();
+                                      }
+                                    }}
+                                    placeholder="0"
                                     aria-label={`Goles de ${local?.nombre ?? "equipo local"}`}
                                   />
                                   <span>-</span>
                                   <input
-                                    type="number"
-                                    min={0}
+                                    type="text"
+                                    inputMode="numeric"
+                                    pattern="[0-9]*"
+                                    maxLength={3}
                                     className="resultado-score-input"
                                     value={b.golesVisitante}
                                     onChange={(e) =>
                                       actualizarBorrador(p, {
-                                        golesVisitante: e.target.value,
+                                        golesVisitante: sanitizarMarcador(e.target.value, 3),
                                         mostrandoGoleadores: false,
                                       })
                                     }
+                                    onKeyDown={(e) => {
+                                      if (["e", "E", "+", "-", "."].includes(e.key)) {
+                                        e.preventDefault();
+                                      }
+                                    }}
+                                    placeholder="0"
                                     aria-label={`Goles de ${visitante?.nombre ?? "equipo visitante"}`}
                                   />
                                 </span>

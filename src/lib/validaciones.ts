@@ -35,6 +35,11 @@ export const MAX_LONGITUD_ALIAS = 50;
 export const MAX_LONGITUD_COSTO = 30;
 export const MAX_LONGITUD_POZO = 40;
 
+/** Sanitiza entradas numéricas de marcadores/predicciones (solo dígitos, hasta maxDigitos). */
+export function sanitizarMarcador(valor: string, maxDigitos: number = 3): string {
+  return valor.replace(/\D/g, "").slice(0, maxDigitos);
+}
+
 /**
  * Sanitiza un string:
  * - Recorta espacios a los extremos
