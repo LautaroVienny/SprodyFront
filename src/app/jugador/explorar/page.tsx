@@ -186,7 +186,7 @@ export default function ExplorarTorneosPage() {
                 <span className="modal-stat-number">{torneoAbierto.cantidadGanadores ?? 1}</span>
                 <span className="modal-stat-label">Premiados</span>
               </div>
-              {torneoAbierto.costoInscripcion && (
+              {!torneoAbierto.publico && torneoAbierto.costoInscripcion && (
                 <div className="modal-stat">
                   <span className="modal-stat-number">{torneoAbierto.costoInscripcion}</span>
                   <span className="modal-stat-label">Inscripción</span>
@@ -194,7 +194,7 @@ export default function ExplorarTorneosPage() {
               )}
             </div>
 
-            {torneoAbierto.aliasTransferencia && (
+            {!torneoAbierto.publico && torneoAbierto.aliasTransferencia && (
               <div style={{ marginBottom: "1.2rem", padding: ".75rem 1rem", background: "var(--offwhite)", borderRadius: "10px", fontSize: ".88rem" }}>
                 <span style={{ color: "var(--suave-claro)", fontWeight: 600 }}>Transferir inscripción al alias: </span>
                 <strong style={{ fontFamily: "monospace", fontSize: ".95rem", background: "var(--blanco)", padding: ".2rem .5rem", borderRadius: "6px", border: "1px solid var(--gris)" }}>

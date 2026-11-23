@@ -19,6 +19,7 @@ import FixtureTorneo from "@/components/FixtureTorneo";
 import TablaPosicionesTorneo from "@/components/TablaPosicionesTorneo";
 import Escudo from "@/components/Escudo";
 import Paginacion from "@/components/Paginacion";
+import { apiUnirseTorneo } from "@/lib/api";
 
 const TABS = ["Fixture", "Predicciones", "Tabla de posiciones", "Ranking de predicciones"] as const;
 type TabId = (typeof TABS)[number];
@@ -83,6 +84,10 @@ export default function JugadorTorneoDetalle({ id }: { id: string }) {
     setTabState(tabDesdeParam(tabParam));
   }, [id, searchParams]);
   const [inscripto, setInscripto] = useState(() => estaInscripto(id));
+
+  const [inscribiendo, setInscribiendo] = useState(false);
+  const [mensajeInscripcion, setMensajeInscripcion] = useState<string | null>(null);
+  const [toastMensaje, setToastMensaje] = useState("");
 
   // Pronósticos ya confirmados (partidoId -> Pronostico)
   const [pronosticos, setPronosticos] = useState<Record<string, Pronostico>>(() => getPronosticos());
@@ -180,10 +185,39 @@ export default function JugadorTorneoDetalle({ id }: { id: string }) {
   const equipos = torneo.equipos;
   const premiados = torneo.cantidadGanadores ?? 1;
 
-  function inscribirme() {
-    inscribirEnTorneo(torneo!.id);
-    setInscripto(true);
+  
+async function inscribirme() {
+  if (!torneo) return; 
+  setInscribiendo(true);
+  setMensajeInscripcion(null);
+  try {
+    const esUUID = /^[0-9a-fA-F-]{36}$/.test(torneo.id);
+    if (esUUID) {
+      const res = await apiUnirseTorneo(torneo.id);
+      if (res.resultado === "ingresado") {
+        setInscripto(true);
+        setToastMensaje("¡Te uniste al torneo exitosamente!");
+      } else {
+        setMensajeInscripcion("Solicitud enviada. Quedó pendiente de aprobación por el organizador.");
+        setToastMensaje("Solicitud de ingreso enviada");
+      }
+    } else {
+      // Fallback para torneos mock
+      setInscripto(true);
+      setToastMensaje("¡Te inscribiste al torneo!");
+    }
+  } catch (err: any) {
+      if (err.message && err.message.toLowerCase().includes("ya sos participante")) {
+        setInscripto(true);
+        inscribirEnTorneo(torneo.id); 
+        setToastMensaje("¡Ya sos participante de este torneo!");
+      } else {
+        setMensajeInscripcion(err.message || "No se pudo completar la inscripción");
+      }
+    } finally {
+    setInscribiendo(false);
   }
+}
 
   const equipoPorId = (eqId: string) => equipos.find((e) => e.id === eqId);
 
@@ -238,7 +272,7 @@ export default function JugadorTorneoDetalle({ id }: { id: string }) {
           <section className="bo-card jg-aviso-inscripcion" style={{ marginBottom: "1.25rem" }}>
             <div>
               <p>Todavía no estás inscripto en este torneo. Inscribite para poder cargar tus pronósticos.</p>
-              {(torneo.costoInscripcion || torneo.aliasTransferencia) && (
+              {!torneo.publico && (torneo.costoInscripcion || torneo.aliasTransferencia) && (
                 <p style={{ margin: ".35rem 0 0", fontSize: ".85rem", fontWeight: 500, color: "var(--suave-claro)" }}>
                   {torneo.costoInscripcion && (
                     <>
@@ -257,8 +291,13 @@ export default function JugadorTorneoDetalle({ id }: { id: string }) {
                 </p>
               )}
             </div>
-            <button type="button" className="btn btn-dark" onClick={inscribirme}>
-              Inscribirme
+            {mensajeInscripcion && (
+              <p style={{ color: "var(--lima-oscuro)", fontSize: ".88rem", fontWeight: 600, marginTop: ".5rem" }}>
+                {mensajeInscripcion}
+              </p>
+            )}
+            <button type="button" className="btn btn-dark" onClick={inscribirme} disabled={inscribiendo}>
+              {inscribiendo ? "Procesando..." : "Inscribirme"}
             </button>
           </section>
         )}

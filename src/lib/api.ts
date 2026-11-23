@@ -11,7 +11,8 @@ import {
 } from "./types/auth"; // 
 
 import { CrearTorneoPayload, TorneoCreadoResponse, GenerarInvitacionResponse, 
-  ResolverInvitacionResponse} from "./types/torneos";
+  ResolverInvitacionResponse, ActualizarTorneoPayload, RespuestaUnirseTorneo,       
+  SolicitudIngresoResponse} from "./types/torneos";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
 
@@ -130,7 +131,7 @@ export async function apiCrearTorneo(datos: CrearTorneoPayload): Promise<TorneoC
   const res = await fetch(`${API_URL}/torneos`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    credentials: "include", // 👈 Vital: envía la sesión del ADMIN
+    credentials: "include", 
     body: JSON.stringify(datos),
   });
 
@@ -148,7 +149,7 @@ export async function apiCrearTorneo(datos: CrearTorneoPayload): Promise<TorneoC
 export async function apiGenerarInvitacion(torneoId: string): Promise<GenerarInvitacionResponse> {
   const res = await fetch(`${API_URL}/torneos/${torneoId}/invitacion`, {
     method: "POST",
-    credentials: "include", // 👈 Vital: envía la sesión de ADMIN
+    credentials: "include", 
   });
 
   const data = await res.json();
@@ -163,12 +164,33 @@ export async function apiGenerarInvitacion(torneoId: string): Promise<GenerarInv
 export async function apiResolverInvitacion(token: string): Promise<ResolverInvitacionResponse> {
   const res = await fetch(`${API_URL}/torneos/invitacion/${token}`, {
     method: "GET",
-    credentials: "include", // 👈 Requiere que el jugador esté logueado
+    credentials: "include", 
   });
 
   const data = await res.json();
   if (!res.ok) {
     throw new Error(data.message || "Invitación no válida o expirada");
+  }
+
+  return data;
+}
+
+// Edita un torneo existente en el backend (solo ADMIN u organizador)
+export async function apiActualizarTorneo(
+  torneoId: string,
+  datos: ActualizarTorneoPayload
+): Promise<TorneoCreadoResponse> {
+  const res = await fetch(`${API_URL}/torneos/${torneoId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include", // 
+    body: JSON.stringify(datos),
+  });
+
+  const data = await res.json();
+  if (!res.ok) {
+    const msg = data.errors ? data.errors.map((e: any) => e.message).join(", ") : data.message;
+    throw new Error(msg || "Error al actualizar el torneo");
   }
 
   return data;
@@ -209,6 +231,65 @@ export async function apiUpdateProfile(usuarioId: string, payload: UpdateProfile
       throw new Error(data.errors[0].message || data.message || "Error al actualizar el perfil");
     }
     throw new Error(data.message || "Error al actualizar el perfil");
+  }
+  return data;
+}
+
+// Unirse a un torneo (público: entra directo; privado: genera solicitud)
+export async function apiUnirseTorneo(torneoId: string): Promise<RespuestaUnirseTorneo> {
+  const res = await fetch(`${API_URL}/torneos/${torneoId}/unirse`, {
+    method: "POST",
+    credentials: "include",
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    const msg = data.errors ? data.errors.map((e: any) => e.message).join(", ") : data.message;
+    throw new Error(msg || "Error al unirse al torneo");
+  }
+  return data;
+}
+
+// Obtener las solicitudes de ingreso de un torneo (ADMIN o SUPERVISOR)
+export async function apiListarSolicitudes(
+  torneoId: string,
+  estado?: "pendiente" | "aceptada" | "rechazada"
+): Promise<SolicitudIngresoResponse[]> {
+  const url = estado
+    ? `${API_URL}/torneos/${torneoId}/solicitudes?estado=${estado}`
+    : `${API_URL}/torneos/${torneoId}/solicitudes`;
+  const res = await fetch(url, {
+    method: "GET",
+    credentials: "include",
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.message || "Error al obtener las solicitudes");
+  }
+  return data;
+}
+
+// Aceptar solicitud de ingreso (ADMIN o SUPERVISOR)
+export async function apiAceptarSolicitud(solicitudId: string): Promise<SolicitudIngresoResponse> {
+  const res = await fetch(`${API_URL}/torneos/solicitudes/${solicitudId}/aceptar`, {
+    method: "POST",
+    credentials: "include",
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.message || "Error al aceptar la solicitud");
+  }
+  return data;
+}
+
+// Rechazar solicitud de ingreso (ADMIN o SUPERVISOR)
+export async function apiRechazarSolicitud(solicitudId: string): Promise<SolicitudIngresoResponse> {
+  const res = await fetch(`${API_URL}/torneos/solicitudes/${solicitudId}/rechazar`, {
+    method: "POST",
+    credentials: "include",
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.message || "Error al rechazar la solicitud");
   }
   return data;
 }

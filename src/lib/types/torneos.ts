@@ -34,3 +34,36 @@ export interface ResolverInvitacionResponse {
   nombre: string;
   redirigirA: string;
 }
+
+export interface ActualizarTorneoPayload {
+  nombre?: string;
+  deporteId?: string;
+  formato?: "liga" | "eliminacion" | "grupos";
+  visibilidad?: "publico" | "privado";
+  cantidadRondas?: number;
+  ciudad?: string | null;
+  complejo?: string | null;
+  fechaLimitePronosticos?: string | null;
+  criterioDesempate?: "puntos_diferencia_goles" | "puntos_aciertos_fecha";
+  puestosConPremio?: number;
+}
+
+export interface RespuestaUnirseTorneo {
+  resultado: "ingresado" | "solicitud_pendiente";
+  solicitud?: SolicitudIngresoResponse;
+}
+
+export interface SolicitudIngresoResponse {
+  id: string;
+  torneoId: string;
+  usuarioId: string;
+  estado: "pendiente" | "aceptada" | "rechazada";
+  solicitadaEn: string;
+  resueltaEn: string | null;
+  resueltaPor: string | null;
+  usuario?: {
+    nombre: string;
+    apellido?: string | null;
+    email: string;
+  };
+}

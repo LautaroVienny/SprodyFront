@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { apiListarSolicitudes, apiAceptarSolicitud, apiRechazarSolicitud } from "@/lib/api";
 import { inscripcionesPendientes, type Inscripcion } from "@/data/inscripciones";
 
 
@@ -15,24 +16,59 @@ export default function InscripcionesPendientes({
   /** Se llama al rechazar (por si hay que avisarle al jugador). */
   onRechazar?: (inscripcion: Inscripcion) => void;
 }) {
-  const [pendientes, setPendientes] = useState<Inscripcion[]>(() => inscripcionesPendientes(torneoId));
-
+   const [pendientes, setPendientes] = useState<Inscripcion[]>(() => inscripcionesPendientes(torneoId));
+  const [cargando, setCargando] = useState(false);
+  useEffect(() => {
+    const esUUID = /^[0-9a-fA-F-]{36}$/.test(torneoId);
+    if (esUUID) {
+      setCargando(true);
+      apiListarSolicitudes(torneoId, "pendiente")
+        .then((solicitudes) => {
+          const mapeadas: Inscripcion[] = solicitudes.map((s) => ({
+            id: s.id,
+            torneoId: s.torneoId,
+            jugadorId: s.usuarioId,
+            nombre: s.usuario?.nombre || "Usuario",
+            apellido: s.usuario?.apellido || s.usuarioId.slice(0, 6),
+            fechaInscripcion: new Date(s.solicitadaEn).toLocaleDateString("es-AR"),
+            estado: "Pendiente",
+          }));
+          setPendientes(mapeadas);
+        })
+        .catch((err) => console.error("Error al cargar solicitudes:", err))
+        .finally(() => setCargando(false));
+    }
+  }, [torneoId]);
   function quitar(id: string) {
     setPendientes((prev) => prev.filter((i) => i.id !== id));
   }
-
-  function aceptar(i: Inscripcion) {
-    
+  async function aceptar(i: Inscripcion) {
+    const esUUID = /^[0-9a-fA-F-]{36}$/.test(i.id);
+    if (esUUID) {
+      try {
+        await apiAceptarSolicitud(i.id);
+      } catch (err: any) {
+        alert(err.message || "Error al aceptar solicitud");
+        return;
+      }
+    }
     onAceptar?.({ ...i, estado: "Aceptada" });
     quitar(i.id);
   }
-
-  function rechazar(i: Inscripcion) {
+  async function rechazar(i: Inscripcion) {
     const ok = window.confirm(
       `¿Rechazar la inscripción de ${i.nombre} ${i.apellido}? Se va a quitar de la lista de pendientes.`
     );
     if (!ok) return;
-    
+    const esUUID = /^[0-9a-fA-F-]{36}$/.test(i.id);
+    if (esUUID) {
+      try {
+        await apiRechazarSolicitud(i.id);
+      } catch (err: any) {
+        alert(err.message || "Error al rechazar solicitud");
+        return;
+      }
+    }
     onRechazar?.({ ...i, estado: "Rechazada" });
     quitar(i.id);
   }

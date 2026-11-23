@@ -75,6 +75,25 @@ export function obtenerLinkInvitacionTorneo(torneoId: string): string {
 }
 
 export const TORNEOS: Torneo[] = [
+
+  {
+    id: "ba965854-b93a-49f2-b305-fe2caef378bb",
+    nombre: "Torneo Prueba Backend",
+    deporte: "Fútbol",
+    estado: "En curso",
+    publico: false, 
+    jugadores: 0,
+    pozo: "$50.000",
+    costoInscripcion: "$5.000",
+    aliasTransferencia: "prueba.sprody.mp",
+    ciudad: "CABA",
+    direccion: "Complejo Central",
+    cantidadGanadores: 1,
+    partidosPendientes: [],
+    equipos: [],
+    fixture: [],
+  },
+
   {
     id: "torneo-inicial-baradero-2026",
     nombre: "Torneo Inicial Baradero 2026",
@@ -83,8 +102,6 @@ export const TORNEOS: Torneo[] = [
     publico: true,
     jugadores: 19,
     pozo: "$190.000",
-    costoInscripcion: "$10.000",
-    aliasTransferencia: "torneo.baradero.mp",
     ciudad: "Baradero",
     direccion: "Complejo Sport Baradero - San Martín 1250",
     cantidadGanadores: 3,
@@ -188,9 +205,7 @@ export const TORNEOS: Torneo[] = [
     estado: "Próximo",
     publico: true,
     jugadores: 0,
-    pozo: "-",
-    costoInscripcion: "$8.000",
-    aliasTransferencia: "copapadel.sprody",
+    pozo: "$50.000",
     ciudad: "Rosario",
     direccion: "Complejo Pádel Park - Av. Pellegrini 2400",
     partidosPendientes: [],

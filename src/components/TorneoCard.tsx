@@ -139,7 +139,7 @@ export default function TorneoCard({
         </div>
       )}
 
-      {!ocultarPago && (torneo.costoInscripcion || torneo.aliasTransferencia || torneo.direccion) && (
+      {!ocultarPago && !torneo.publico && (torneo.costoInscripcion || torneo.aliasTransferencia || torneo.direccion) && (
         <div className="jg-card-pago">
           {torneo.costoInscripcion && (
             <div className="jg-card-pago-item">

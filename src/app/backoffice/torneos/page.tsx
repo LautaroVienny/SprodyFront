@@ -28,7 +28,8 @@ import {
   sanitizarTexto,
 } from "@/lib/validaciones";
 
-import { apiGenerarInvitacion } from "@/lib/api";
+import { apiActualizarTorneo, apiGenerarInvitacion } from "@/lib/api";
+
 
 type Filtro = "Todos" | "Activos" | "Próximos" | "Finalizados";
 type Visibilidad = "publico" | "privado";
@@ -48,6 +49,13 @@ function pillClase(estado: EstadoTorneo) {
   return "bo-pill";
 }
 
+const DEPORTES_MAP: Record<string, string> = {
+  "Fútbol": "11111111-1111-4111-8111-111111111111",
+  "Pádel": "22222222-2222-4222-8222-222222222222",
+  "Básquet": "33333333-3333-4333-8333-333333333333",
+  "Tenis": "44444444-3333-4333-8333-444444444444",
+};
+
 function TorneosContenido() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -57,6 +65,7 @@ function TorneosContenido() {
   const [busqueda, setBusqueda] = useState("");
   const [paginaActual, setPaginaActual] = useState(1);
   const TORNEOS_POR_PAGINA = 10;
+  const [guardando, setGuardando] = useState(false);
 
   // Al montar o cambiar la lista TORNEOS, aseguramos sincronizar
   useEffect(() => {
@@ -164,31 +173,42 @@ function TorneosContenido() {
     setErrorEditar("");
   }
 
-  function handleGuardarEdicion(e: React.FormEvent) {
-    e.preventDefault();
-    if (!torneoEditando) return;
-
-    const nombreLimpio = sanitizarTexto(nombre, MAX_LONGITUD_NOMBRE_TORNEO);
-    const ciudadLimpia = sanitizarTexto(ciudad, MAX_LONGITUD_CIUDAD);
-    const direccionLimpia = sanitizarTexto(direccion, MAX_LONGITUD_DIRECCION);
-    const pozoLimpio = sanitizarTexto(pozo, MAX_LONGITUD_POZO);
-    const costoLimpio = sanitizarTexto(costoInscripcion, MAX_LONGITUD_COSTO);
-    const aliasLimpio = sanitizarTexto(aliasTransferencia, MAX_LONGITUD_ALIAS);
-
-    if (!nombreLimpio) {
-      setErrorEditar("El nombre del torneo es obligatorio.");
-      return;
+  async function handleGuardarEdicion(e: React.FormEvent) {
+  e.preventDefault();
+  if (!torneoEditando) return;
+  const nombreLimpio = sanitizarTexto(nombre, MAX_LONGITUD_NOMBRE_TORNEO);
+  const ciudadLimpia = sanitizarTexto(ciudad, MAX_LONGITUD_CIUDAD);
+  const direccionLimpia = sanitizarTexto(direccion, MAX_LONGITUD_DIRECCION);
+  const pozoLimpio = sanitizarTexto(pozo, MAX_LONGITUD_POZO);
+  const costoLimpio = sanitizarTexto(costoInscripcion, MAX_LONGITUD_COSTO);
+  const aliasLimpio = sanitizarTexto(aliasTransferencia, MAX_LONGITUD_ALIAS);
+  if (!nombreLimpio) {
+    setErrorEditar("El nombre del torneo es obligatorio.");
+    return;
+  }
+  let cantidadGanadores: 1 | 2 | 3 = 1;
+  if (premios === "Primero y segundo") {
+    cantidadGanadores = 2;
+  } else if (premios === "Primero, segundo y tercero") {
+    cantidadGanadores = 3;
+  }
+  const esPublico = visibilidad === "publico";
+  setErrorEditar("");
+  setGuardando(true);
+  try {
+    const esUUID = /^[0-9a-fA-F-]{36}$/.test(torneoEditando.id);
+    // Si es un torneo real de PostgreSQL, le pegamos a la API
+    if (esUUID) {
+      await apiActualizarTorneo(torneoEditando.id, {
+        nombre: nombreLimpio,
+        deporteId: DEPORTES_MAP[deporte] || undefined,
+        visibilidad,
+        ciudad: ciudadLimpia || null,
+        complejo: direccionLimpia || null,
+        puestosConPremio: cantidadGanadores,
+      });
     }
-
-    let cantidadGanadores: 1 | 2 | 3 = 1;
-    if (premios === "Primero y segundo") {
-      cantidadGanadores = 2;
-    } else if (premios === "Primero, segundo y tercero") {
-      cantidadGanadores = 3;
-    }
-
-    const esPublico = visibilidad === "publico";
-
+    // Actualizamos el estado de la vista para reflejar los cambios en pantalla
     const datosActualizados: Partial<Torneo> = {
       nombre: nombreLimpio,
       deporte,
@@ -202,12 +222,16 @@ function TorneosContenido() {
         ? pozoLimpio || "Sin pozo monetario"
         : calcularPozo(costoLimpio || undefined, torneoEditando.jugadores),
     };
-
     actualizarTorneo(torneoEditando.id, datosActualizados);
     setTorneosList([...TORNEOS]);
     setToastMensaje("Cambios guardados con éxito");
     cerrarEditar();
+  } catch (err: any) {
+    setErrorEditar(err.message || "Error al actualizar el torneo en el servidor.");
+  } finally {
+    setGuardando(false);
   }
+}
 
   function abrirEliminar(t: Torneo, e: React.MouseEvent) {
     e.stopPropagation();
@@ -627,8 +651,8 @@ function TorneosContenido() {
                 >
                   Cancelar
                 </button>
-                <button type="submit" className="btn btn-dark">
-                  Guardar cambios
+                <button type="submit" className="btn btn-dark" disabled={guardando}>
+                  {guardando ? "Guardando..." : "Guardar cambios"}
                 </button>
               </div>
             </form>
