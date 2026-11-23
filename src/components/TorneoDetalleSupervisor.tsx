@@ -2,13 +2,33 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
-import { getTorneo, obtenerLinkInvitacionTorneo, type Fecha } from "@/data/torneos";
+import { getTorneo, obtenerLinkInvitacionTorneo, type Fecha, type PartidoFixture } from "@/data/torneos";
 import { useAccesoSupervisor } from "@/lib/supervisor";
 import { pillClase, pillVisibilidad } from "@/lib/estado-torneo";
 import { CopyIcon } from "@/components/BackofficeIcons";
 import FixtureTorneo from "@/components/FixtureTorneo";
 import ResultadosTorneo, { type ResultadoCargado } from "@/components/ResultadosTorneo";
 import TablaPosicionesTorneo from "@/components/TablaPosicionesTorneo";
+
+const DIAS_SEMANA = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+
+function formatearFechaHora(valorDatetimeLocal: string) {
+  const fecha = new Date(valorDatetimeLocal);
+  const dia = String(fecha.getDate()).padStart(2, "0");
+  const mes = String(fecha.getMonth() + 1).padStart(2, "0");
+  const horaStr = `${String(fecha.getHours()).padStart(2, "0")}:${String(fecha.getMinutes()).padStart(2, "0")}`;
+
+  // El cierre de pronósticos es 30 minutos antes del partido.
+  const cierreFecha = new Date(fecha.getTime() - 30 * 60000);
+  const cierreHora = `${String(cierreFecha.getHours()).padStart(2, "0")}:${String(cierreFecha.getMinutes()).padStart(2, "0")}`;
+  const cierreDia = DIAS_SEMANA[cierreFecha.getDay()];
+
+  return {
+    fecha: `${dia}/${mes}`,
+    hora: `${horaStr} Hs`,
+    cierre: `Cierra ${cierreDia} ${cierreHora}`,
+  };
+}
 
 const TABS = ["Resumen", "Fixture", "Resultados", "Tabla de posiciones"] as const;
 type TabId = (typeof TABS)[number];
@@ -96,6 +116,68 @@ export default function TorneoDetalleSupervisor({ id }: { id: string }) {
 
   const equipos = torneo.equipos;
   const pendientes = fixture.flatMap((f) => f.partidos.filter((p) => !p.jugado).map((p) => ({ ...p, numero: f.numero })));
+
+  // ---------- "Agregar partido" ----------
+  const [modalPartidoAbierto, setModalPartidoAbierto] = useState(false);
+  const [plLocalId, setPlLocalId] = useState("");
+  const [plVisitanteId, setPlVisitanteId] = useState("");
+  const [plFechaNum, setPlFechaNum] = useState("nueva");
+  const [plDatetime, setPlDatetime] = useState("");
+  const [plError, setPlError] = useState<string | null>(null);
+
+  function abrirNuevoPartido() {
+    setPlLocalId("");
+    setPlVisitanteId("");
+    const ultimaFecha = fixture.length > 0 ? Math.max(...fixture.map((f) => f.numero)) : null;
+    setPlFechaNum(ultimaFecha !== null ? String(ultimaFecha) : "nueva");
+    setPlDatetime("");
+    setPlError(null);
+    setModalPartidoAbierto(true);
+  }
+
+  function cerrarNuevoPartido() {
+    setModalPartidoAbierto(false);
+  }
+
+  function handleCrearPartido(e: React.FormEvent) {
+    e.preventDefault();
+
+    if (!plLocalId || !plVisitanteId) {
+      setPlError("Elegí el equipo local y el visitante.");
+      return;
+    }
+    if (plLocalId === plVisitanteId) {
+      setPlError("El equipo local y el visitante no pueden ser el mismo.");
+      return;
+    }
+    if (!plDatetime) {
+      setPlError("Elegí la fecha y hora del partido.");
+      return;
+    }
+
+    const { fecha, hora, cierre } = formatearFechaHora(plDatetime);
+    const nuevoPartido: PartidoFixture = {
+      id: `partido-${Date.now()}`,
+      equipoLocalId: plLocalId,
+      equipoVisitanteId: plVisitanteId,
+      fecha,
+      hora,
+      cierre,
+      jugado: false,
+    };
+
+    setFixture((prev) => {
+      if (plFechaNum === "nueva") {
+        const siguienteNumero = prev.length > 0 ? Math.max(...prev.map((f) => f.numero)) + 1 : 1;
+        return [...prev, { numero: siguienteNumero, partidos: [nuevoPartido] }];
+      }
+      const numero = Number(plFechaNum);
+      return prev.map((f) => (f.numero === numero ? { ...f, partidos: [...f.partidos, nuevoPartido] } : f));
+    });
+
+    setToastMensaje("Partido agregado al fixture");
+    cerrarNuevoPartido();
+  }
 
   function guardarResultado(partidoId: string, r: ResultadoCargado) {
     setFixture((prev) =>
@@ -215,10 +297,113 @@ export default function TorneoDetalleSupervisor({ id }: { id: string }) {
           </>
         )}
 
-        {tab === "Fixture" && <FixtureTorneo fixture={fixture} equipos={equipos} />}
+        {tab === "Fixture" && (
+          <FixtureTorneo
+            fixture={fixture}
+            equipos={equipos}
+            onAgregarPartido={abrirNuevoPartido}
+          />
+        )}
         {tab === "Resultados" && <ResultadosTorneo fixture={fixture} equipos={equipos} onGuardar={guardarResultado} />}
         {tab === "Tabla de posiciones" && <TablaPosicionesTorneo equipos={equipos} fixture={fixture} />}
       </main>
+
+      {/* Pop-up para agregar un partido */}
+      {modalPartidoAbierto && (
+        <div className="modal-overlay" onClick={cerrarNuevoPartido}>
+          <div
+            className="modal-card modal-form"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Agregar partido"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button type="button" className="modal-close" aria-label="Cerrar" onClick={cerrarNuevoPartido}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+
+            <h3>Agregar partido</h3>
+
+            <form onSubmit={handleCrearPartido}>
+              <div className="bo-field">
+                <label htmlFor="sup-pl-local">Equipo local</label>
+                <select
+                  id="sup-pl-local"
+                  className="bo-input"
+                  value={plLocalId}
+                  onChange={(e) => setPlLocalId(e.target.value)}
+                >
+                  <option value="">Elegí un equipo…</option>
+                  {equipos.map((eq) => (
+                    <option key={eq.id} value={eq.id}>
+                      {eq.nombre}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="bo-field">
+                <label htmlFor="sup-pl-visitante">Equipo visitante</label>
+                <select
+                  id="sup-pl-visitante"
+                  className="bo-input"
+                  value={plVisitanteId}
+                  onChange={(e) => setPlVisitanteId(e.target.value)}
+                >
+                  <option value="">Elegí un equipo…</option>
+                  {equipos.map((eq) => (
+                    <option key={eq.id} value={eq.id}>
+                      {eq.nombre}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="bo-field">
+                <label htmlFor="sup-pl-fecha-num">Fecha</label>
+                <select
+                  id="sup-pl-fecha-num"
+                  className="bo-input"
+                  value={plFechaNum}
+                  onChange={(e) => setPlFechaNum(e.target.value)}
+                >
+                  {fixture.map((f) => (
+                    <option key={f.numero} value={f.numero}>
+                      Fecha {f.numero}
+                    </option>
+                  ))}
+                  <option value="nueva">+ Nueva fecha</option>
+                </select>
+              </div>
+
+              <div className="bo-field">
+                <label htmlFor="sup-pl-datetime">Fecha y hora</label>
+                <input
+                  id="sup-pl-datetime"
+                  className="bo-input"
+                  type="datetime-local"
+                  value={plDatetime}
+                  onChange={(e) => setPlDatetime(e.target.value)}
+                  required
+                />
+              </div>
+
+              {plError && <p className="bo-form-error">{plError}</p>}
+
+              <div className="modal-form-actions">
+                <button type="button" className="btn btn-outline-dark" onClick={cerrarNuevoPartido}>
+                  Cancelar
+                </button>
+                <button type="submit" className="btn btn-dark">
+                  Guardar partido
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       <nav className="torneo-dock" aria-label="Secciones del torneo">
         {TABS.map((t) => (

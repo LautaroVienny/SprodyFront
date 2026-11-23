@@ -229,10 +229,7 @@ export const TORNEOS: Torneo[] = [
   },
 ];
 
-/**
- * Parsea un monto de inscripción (ej: "$10.000", "10000", "Gratis", "Gratuito", "$ 5.000")
- * y retorna el valor numérico. Si es 0 o no se puede parsear o dice gratis, devuelve 0.
- */
+
 export function parsearMontoInscripcion(costo?: string): number {
   if (!costo) return 0;
   const normalizado = costo.trim().toLowerCase();
@@ -252,11 +249,7 @@ export function parsearMontoInscripcion(costo?: string): number {
   return Number(digitos) || 0;
 }
 
-/**
- * Calcula el pozo a partir del valor de inscripción y la cantidad de participantes aceptados.
- * Pozo = participantes * costo.
- * Si el torneo es gratuito o el resultado es 0, devuelve "-".
- */
+
 export function calcularPozo(costo?: string, participantes: number = 0): string {
   const monto = parsearMontoInscripcion(costo);
   const total = monto * Math.max(0, participantes);
@@ -264,18 +257,14 @@ export function calcularPozo(costo?: string, participantes: number = 0): string 
   return `$${total.toLocaleString("es-AR")}`;
 }
 
-/**
- * Obtiene la lista única de participantes de un torneo (a partir de sus equipos).
- */
+
 export function obtenerParticipantesTorneo(torneo?: Torneo | null): string[] {
   if (!torneo) return [];
   const todos = (torneo.equipos ?? []).flatMap((e) => e.jugadores ?? []);
   return Array.from(new Set(todos));
 }
 
-/**
- * Cantidad real de participantes de un torneo según sus equipos/jugadores aceptados.
- */
+
 export function obtenerCantidadJugadores(torneo?: Torneo | null): number {
   return obtenerParticipantesTorneo(torneo).length;
 }
@@ -284,9 +273,7 @@ export function getTorneo(id: string): Torneo | undefined {
   return TORNEOS.find((t) => t.id === id);
 }
 
-/**
- * Agrega un nuevo torneo a la lista en memoria.
- */
+
 export function agregarTorneo(nuevo: Torneo) {
   // Evitar duplicados por id si ya existiera
   const idx = TORNEOS.findIndex((t) => t.id === nuevo.id);
@@ -298,9 +285,7 @@ export function agregarTorneo(nuevo: Torneo) {
   }
 }
 
-/**
- * Actualiza un torneo existente.
- */
+
 export function actualizarTorneo(id: string, datos: Partial<Torneo>): boolean {
   const t = TORNEOS.find((item) => item.id === id);
   if (!t) return false;
@@ -308,13 +293,10 @@ export function actualizarTorneo(id: string, datos: Partial<Torneo>): boolean {
   return true;
 }
 
-/**
- * Elimina un torneo de la lista.
- */
+
 export function eliminarTorneo(id: string): boolean {
   const idx = TORNEOS.findIndex((item) => item.id === id);
   if (idx === -1) return false;
   TORNEOS.splice(idx, 1);
   return true;
 }
-

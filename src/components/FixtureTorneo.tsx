@@ -12,8 +12,16 @@ function agruparGoleadores(goleadores: Goleador[], equipoId: string): [string, n
   return Array.from(conteo.entries());
 }
 
-// Fixture de solo lectura con paginación por Jornada/Fecha
-export default function FixtureTorneo({ fixture, equipos }: { fixture: Fecha[]; equipos: Equipo[] }) {
+// Fixture con paginación por Jornada/Fecha
+export default function FixtureTorneo({
+  fixture,
+  equipos,
+  onAgregarPartido,
+}: {
+  fixture: Fecha[];
+  equipos: Equipo[];
+  onAgregarPartido?: () => void;
+}) {
   const equipoPorId = (id: string) => equipos.find((e) => e.id === id);
   // Fixture ordenado cronológicamente (Fecha 1, Fecha 2, ...)
   const fixtureOrdenado = useMemo(() => {
@@ -42,6 +50,11 @@ export default function FixtureTorneo({ fixture, equipos }: { fixture: Fecha[]; 
     <section className="bo-card fixture-card">
       <div className="bo-card-head">
         <h2>Fixture</h2>
+        {onAgregarPartido && (
+          <button type="button" className="btn btn-dark btn-sm" onClick={onAgregarPartido}>
+            + Agregar partido
+          </button>
+        )}
       </div>
 
       <div className="fixture-content">

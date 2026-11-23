@@ -67,3 +67,15 @@ export interface SolicitudIngresoResponse {
     email: string;
   };
 }
+
+export interface SupervisorTorneoResponse {
+  usuarioId: string;
+  email: string;
+  nombre: string;
+  apellido: string | null;
+  asignadoEn: string;
+}
+
+export interface AsignarSupervisorPayload {
+  usuarioId: string;
+}

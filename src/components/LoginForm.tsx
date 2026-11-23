@@ -201,6 +201,7 @@ export default function LoginForm() {
       guardarSesion({
         rol: rol,
         usuario: `${res.user.nombre} ${res.user.apellido || ""}`.trim(),
+        supervisorId: res.user.id, 
       });
 
       // 4. Redirigimos a la pantalla del rol correspondiente

@@ -6,12 +6,13 @@ import Paginacion from "@/components/Paginacion";
 import { CloseIcon, EditIcon, PlusIcon, SearchIcon, TrashIcon } from "@/components/BackofficeIcons";
 import { buscarSupervisores, SUPERVISORES, type Supervisor } from "@/data/supervisores";
 import { TORNEOS } from "@/data/torneos";
+import { apiAsignarSupervisor, apiQuitarSupervisor } from "@/lib/api";
 
 type ModoFormulario = "nuevo" | "editar";
 
 type ErroresFormulario = {
-  nombre?: string;
   email?: string;
+  torneoId?: string;
 };
 
 // Solo se pueden asignar torneos que no terminaron.
@@ -43,9 +44,9 @@ export default function SupervisoresPage() {
   // Modal de "Crear supervisor" / "Editar supervisor" (comparten el mismo formulario).
   const [modoFormulario, setModoFormulario] = useState<ModoFormulario | null>(null);
   const [supervisorEditandoId, setSupervisorEditandoId] = useState<string | null>(null);
-  const [nombre, setNombre] = useState("");
   const [email, setEmail] = useState("");
-  const [torneosIds, setTorneosIds] = useState<string[]>([]);
+  const [torneoSeleccionadoId, setTorneoSeleccionadoId] = useState("");
+  const [busquedaTorneo, setBusquedaTorneo] = useState("");
   const [errores, setErrores] = useState<ErroresFormulario>({});
 
   const visibles = useMemo(
@@ -60,18 +61,18 @@ export default function SupervisoresPage() {
   }, [visibles, paginaActual]);
 
   function abrirNuevoSupervisor() {
-    setNombre("");
     setEmail("");
-    setTorneosIds([]);
+    setTorneoSeleccionadoId("");
+    setBusquedaTorneo("");
     setErrores({});
     setSupervisorEditandoId(null);
     setModoFormulario("nuevo");
   }
 
   function abrirEditarSupervisor(s: Supervisor) {
-    setNombre(s.nombre);
     setEmail(s.email);
-    setTorneosIds(s.torneosIds);
+    setTorneoSeleccionadoId(s.torneosIds[0] ?? "");
+    setBusquedaTorneo("");
     setErrores({});
     setSupervisorEditandoId(s.id);
     setModoFormulario("editar");
@@ -80,69 +81,105 @@ export default function SupervisoresPage() {
   function cerrarFormulario() {
     setModoFormulario(null);
     setSupervisorEditandoId(null);
+    setBusquedaTorneo("");
     setErrores({});
-  }
-
-  function toggleTorneo(id: string) {
-    setTorneosIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   }
 
   function validar(): ErroresFormulario {
     const nuevosErrores: ErroresFormulario = {};
     const emailLimpio = email.trim().toLowerCase();
 
-    if (!nombre.trim()) nuevosErrores.nombre = "El nombre y apellido es obligatorio.";
-
     if (!emailLimpio) {
-      nuevosErrores.email = "El email es obligatorio.";
+      nuevosErrores.email = "El email del usuario es obligatorio.";
     } else if (!EMAIL_VALIDO.test(emailLimpio)) {
       nuevosErrores.email = "Formato de email no válido.";
-    } else if (
-      supervisores.some((s) => s.id !== supervisorEditandoId && s.email.toLowerCase() === emailLimpio)
-    ) {
-      nuevosErrores.email = "Ese email ya se encuentra en uso.";
+    }
+
+    if (!torneoSeleccionadoId) {
+      nuevosErrores.torneoId = "Tenés que seleccionar un torneo para asignar.";
     }
 
     return nuevosErrores;
   }
 
-  function handleSubmit(e: React.FormEvent) {
+  
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const nuevosErrores = validar();
     setErrores(nuevosErrores);
     if (Object.keys(nuevosErrores).length > 0) return;
 
-    const datos = {
-      nombre: nombre.trim(),
-      email: email.trim().toLowerCase(),
-      torneosIds,
-    };
+    const entradaLimpia = email.trim();
+    const torneoEsUUID = /^[0-9a-fA-F-]{36}$/.test(torneoSeleccionadoId);
+    const esUUID = /^[0-9a-fA-F-]{36}$/.test(entradaLimpia);
 
-    if (modoFormulario === "editar" && supervisorEditandoId) {
-      // TODO: conectar con el backend real para actualizar el supervisor.
-      setSupervisores((prev) =>
-        prev.map((s) => (s.id === supervisorEditandoId ? { ...s, ...datos } : s))
-      );
-      setToastMensaje("Cambios guardados con éxito");
-    } else {
-      // TODO: conectar con el backend real para crear el supervisor y enviarle
-      // el link de activación de un solo uso por email (ver HU06 / HU12).
-      setSupervisores((prev) => [...prev, { id: `supervisor-${Date.now()}`, ...datos }]);
-      setToastMensaje("Supervisor creado con éxito");
-    }
-    cerrarFormulario();
+    // Si es un torneo real y se pasó un UUID de usuario, llamamos al backend
+    if (torneoEsUUID && esUUID) {
+      try {
+        const res = await apiAsignarSupervisor(torneoSeleccionadoId, {
+          usuarioId: entradaLimpia,
+        });
+
+        const datos = {
+          id: res.usuarioId,
+          nombre: res.apellido ? `${res.nombre} ${res.apellido}` : res.nombre,
+          email: res.email,
+          torneosIds: [torneoSeleccionadoId],
+        };
+
+        setSupervisores((prev) => [...prev, datos]);
+        setToastMensaje("Supervisor asignado exitosamente en el servidor");
+        cerrarFormulario();
+        return;
+      } catch (err: any) {
+        setErrores({ email: err.message || "Error al asignar supervisor en el servidor" });
+        return;
+      }
   }
+
+  // Fallback simulado para torneos mock o pruebas locales
+  const parteUsuario = entradaLimpia.split("@")[0];
+  const nombreGenerado = parteUsuario.charAt(0).toUpperCase() + parteUsuario.slice(1);
+  const datos = {
+    id: `supervisor-${Date.now()}`,
+    nombre: nombreGenerado,
+    email: entradaLimpia,
+    torneosIds: torneoSeleccionadoId ? [torneoSeleccionadoId] : [],
+  };
+
+  setSupervisores((prev) => [...prev, datos]);
+  setToastMensaje("Supervisor asignado con éxito");
+  cerrarFormulario();
+}
 
   function abrirEliminar(s: Supervisor) {
     setSupervisorAEliminar(s);
   }
 
-  function confirmarEliminar() {
+  
+  async function confirmarEliminar() {
     if (!supervisorAEliminar) return;
-    setSupervisores((prev) => prev.filter((x) => x.id !== supervisorAEliminar.id));
-    setToastMensaje(`Se eliminó a ${supervisorAEliminar.nombre}`);
-    setSupervisorAEliminar(null);
-  }
+
+    const usuarioEsUUID = /^[0-9a-fA-F-]{36}$/.test(supervisorAEliminar.id);
+
+    // Si es un supervisor real asignado a torneos con UUID, lo damos de baja en el backend
+    if (usuarioEsUUID) {
+      for (const tId of supervisorAEliminar.torneosIds) {
+        if (/^[0-9a-fA-F-]{36}$/.test(tId)) {
+          try {
+            await apiQuitarSupervisor(tId, supervisorAEliminar.id);
+          } catch (err: any) {
+            alert(err.message || "Error al desasignar supervisor en el servidor");
+            return;
+          }
+        }
+      }
+    }
+
+  setSupervisores((prev) => prev.filter((x) => x.id !== supervisorAEliminar.id));
+  setToastMensaje(`Se quitó a ${supervisorAEliminar.nombre}`);
+  setSupervisorAEliminar(null);
+}
 
   return (
     <div className="bo-page">
@@ -256,70 +293,97 @@ export default function SupervisoresPage() {
               <CloseIcon />
             </button>
 
-            <h3>{modoFormulario === "editar" ? "Editar supervisor" : "Crear supervisor"}</h3>
+            <h3>{modoFormulario === "editar" ? "Editar asignación de supervisor" : "Asignar nuevo supervisor"}</h3>
 
             <form onSubmit={handleSubmit} noValidate>
               <div className="bo-field">
-                <label htmlFor="sup-nombre">Nombre y apellido</label>
-                <input
-                  id="sup-nombre"
-                  className="bo-input"
-                  type="text"
-                  value={nombre}
-                  onChange={(e) => setNombre(e.target.value)}
-                  placeholder="Ej: Matías Alarcón"
-                  aria-invalid={Boolean(errores.nombre)}
-                  autoFocus
-                />
-                {errores.nombre && <p className="bo-field-error">{errores.nombre}</p>}
-              </div>
-
-              <div className="bo-field" style={{ marginTop: "1.1rem" }}>
-                <label htmlFor="sup-email">Email</label>
+                <label htmlFor="sup-email">Email del usuario</label>
                 <input
                   id="sup-email"
                   className="bo-input"
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Ej: malarcon@gmail.com"
+                  placeholder="Ej: usuario@gmail.com"
                   aria-invalid={Boolean(errores.email)}
+                  autoFocus
                 />
                 {errores.email && <p className="bo-field-error">{errores.email}</p>}
+                <p className="bo-field-hint">
+                  Ingresá el correo del usuario registrado al que querés otorgar permisos de supervisor.
+                </p>
               </div>
 
-              <fieldset className="bo-field bo-fieldset" style={{ marginTop: "1.1rem" }}>
-                <legend>
-                  Asignar a torneos <span className="bo-muted">(opcional)</span>
-                </legend>
-                {TORNEOS_ASIGNABLES.length > 0 ? (
-                  <div className="bo-check-list">
-                    {TORNEOS_ASIGNABLES.map((t) => (
-                      <label key={t.id} className="bo-check-row">
-                        <input
-                          type="checkbox"
-                          checked={torneosIds.includes(t.id)}
-                          onChange={() => toggleTorneo(t.id)}
-                        />
-                        <span>{t.nombre}</span>
-                      </label>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="bo-empty-note">No hay torneos activos para asignar.</p>
-                )}
-              </fieldset>
+              <div className="bo-field" style={{ marginTop: "1.25rem" }}>
+                <label htmlFor="sup-torneo-search">Torneo a supervisar</label>
+                <input
+                  id="sup-torneo-search"
+                  className="bo-input"
+                  type="text"
+                  placeholder="Escribí para filtrar torneos..."
+                  value={busquedaTorneo}
+                  onChange={(e) => setBusquedaTorneo(e.target.value)}
+                  style={{ marginBottom: ".5rem" }}
+                />
 
-              {modoFormulario === "nuevo" && (
+                <div
+                  style={{
+                    maxHeight: "160px",
+                    overflowY: "auto",
+                    border: "1px solid var(--gris)",
+                    borderRadius: "8px",
+                    padding: ".4rem",
+                    background: "var(--blanco)",
+                  }}
+                >
+                  {TORNEOS_ASIGNABLES.filter(
+                    (t) =>
+                      !busquedaTorneo.trim() ||
+                      t.nombre.toLowerCase().includes(busquedaTorneo.trim().toLowerCase())
+                  ).map((t) => (
+                    <label
+                      key={t.id}
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: ".6rem",
+                        padding: ".45rem .6rem",
+                        borderRadius: "6px",
+                        cursor: "pointer",
+                        background:
+                          torneoSeleccionadoId === t.id ? "rgba(163, 230, 53, 0.2)" : "transparent",
+                        fontWeight: torneoSeleccionadoId === t.id ? 600 : 400,
+                      }}
+                    >
+                      <input
+                        type="radio"
+                        name="torneo-asignado"
+                        checked={torneoSeleccionadoId === t.id}
+                        onChange={() => setTorneoSeleccionadoId(t.id)}
+                      />
+                      <span>{t.nombre}</span>
+                    </label>
+                  ))}
+
+                  {TORNEOS_ASIGNABLES.filter(
+                    (t) =>
+                      !busquedaTorneo.trim() ||
+                      t.nombre.toLowerCase().includes(busquedaTorneo.trim().toLowerCase())
+                  ).length === 0 && (
+                    <p className="bo-empty-note" style={{ margin: ".5rem 0" }}>
+                      No se encontraron torneos.
+                    </p>
+                  )}
+                </div>
+                {errores.torneoId && <p className="bo-field-error">{errores.torneoId}</p>}
                 <p className="bo-field-hint">
-                  Al crearlo, el supervisor recibe por email un link de un solo uso para crear su
-                  contraseña.
+                  Elegí el torneo que tendrá a cargo para cargar resultados y validar fixtures.
                 </p>
-              )}
+              </div>
 
-              <div className="bo-modal-actions">
+              <div className="bo-modal-actions" style={{ marginTop: "1.5rem" }}>
                 <button type="submit" className="btn btn-dark btn-block">
-                  {modoFormulario === "editar" ? "Guardar cambios" : "Crear"}
+                  {modoFormulario === "editar" ? "Guardar cambios" : "Asignar supervisor"}
                 </button>
                 <button type="button" className="btn btn-outline-dark btn-block" onClick={cerrarFormulario}>
                   Cancelar

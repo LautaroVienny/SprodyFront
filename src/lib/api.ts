@@ -11,8 +11,8 @@ import {
 } from "./types/auth"; // 
 
 import { CrearTorneoPayload, TorneoCreadoResponse, GenerarInvitacionResponse, 
-  ResolverInvitacionResponse, ActualizarTorneoPayload, RespuestaUnirseTorneo,       
-  SolicitudIngresoResponse} from "./types/torneos";
+  ResolverInvitacionResponse, ActualizarTorneoPayload, AsignarSupervisorPayload, 
+  SupervisorTorneoResponse, RespuestaUnirseTorneo, SolicitudIngresoResponse} from "./types/torneos";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
 
@@ -292,4 +292,48 @@ export async function apiRechazarSolicitud(solicitudId: string): Promise<Solicit
     throw new Error(data.message || "Error al rechazar la solicitud");
   }
   return data;
+}
+
+// Listar supervisores de un torneo (ADMIN o SUPERVISOR)
+export async function apiListarSupervisores(torneoId: string): Promise<SupervisorTorneoResponse[]> {
+  const res = await fetch(`${API_URL}/torneos/${torneoId}/supervisores`, {
+    method: "GET",
+    credentials: "include",
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.message || "Error al obtener los supervisores del torneo");
+  }
+  return data;
+}
+
+// Asignar supervisor a un torneo (ADMIN)
+export async function apiAsignarSupervisor(
+  torneoId: string,
+  payload: AsignarSupervisorPayload
+): Promise<SupervisorTorneoResponse> {
+  const res = await fetch(`${API_URL}/torneos/${torneoId}/supervisores`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    const msg = data.errors ? data.errors.map((e: any) => e.message).join(", ") : data.message;
+    throw new Error(msg || "Error al asignar supervisor");
+  }
+  return data;
+}
+
+// Quitar supervisor de un torneo (ADMIN)
+export async function apiQuitarSupervisor(torneoId: string, usuarioId: string): Promise<void> {
+  const res = await fetch(`${API_URL}/torneos/${torneoId}/supervisores/${usuarioId}`, {
+    method: "DELETE",
+    credentials: "include",
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.message || "Error al quitar el supervisor");
+  }
 }

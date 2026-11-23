@@ -11,6 +11,7 @@ import InscripcionesPendientes from "@/components/InscripcionesPendientes";
 import { calcularTablaPosiciones } from "@/lib/posiciones";
 import { pillVisibilidad } from "@/lib/estado-torneo";
 import Paginacion from "@/components/Paginacion";
+import { apiListarSupervisores, apiAsignarSupervisor, apiQuitarSupervisor } from "@/lib/api";
 
 const DIAS_SEMANA = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
 
@@ -297,6 +298,28 @@ export default function TorneoDetalle({ id }: { id: string }) {
   const [modalAsignarSupervisor, setModalAsignarSupervisor] = useState(false);
   const [supervisorSeleccionadoId, setSupervisorSeleccionadoId] = useState("");
   const [supervisorADesasignar, setSupervisorADesasignar] = useState<Supervisor | null>(null);
+  const [errorSupervisor, setErrorSupervisor] = useState<string | null>(null);
+  // Carga los supervisores reales si el torneo tiene UUID
+  useEffect(() => {
+    if (!torneo?.id) return;
+    const esUUID = /^[0-9a-fA-F-]{36}$/.test(torneo.id);
+    if (esUUID) {
+      apiListarSupervisores(torneo.id)
+        .then((sups) => {
+          const mapeados: Supervisor[] = sups.map((s) => ({
+            id: s.usuarioId,
+            nombre: s.apellido ? `${s.nombre} ${s.apellido}` : s.nombre,
+            email: s.email,
+            torneosIds: [torneo.id],
+          }));
+          setTodosSupervisores((prev) => {
+            const filtrados = prev.filter((p) => !p.torneosIds.includes(torneo.id));
+            return [...filtrados, ...mapeados];
+          });
+        })
+        .catch((err) => console.error("Error al listar supervisores:", err));
+    }
+  }, [torneo?.id]);
 
   const supervisoresDelTorneo = useMemo(() => {
     return todosSupervisores.filter((s) => s.torneosIds.includes(torneo?.id ?? ""));
@@ -311,9 +334,24 @@ export default function TorneoDetalle({ id }: { id: string }) {
     setModalAsignarSupervisor(true);
   }
 
-  function handleAsignarSupervisor(e: React.FormEvent) {
+  
+  async function handleAsignarSupervisor(e: React.FormEvent) {
     e.preventDefault();
     if (!supervisorSeleccionadoId || !torneo) return;
+    setErrorSupervisor(null);
+
+    const esUUID = /^[0-9a-fA-F-]{36}$/.test(torneo.id);
+    const usuarioEsUUID = /^[0-9a-fA-F-]{36}$/.test(supervisorSeleccionadoId);
+
+    if (esUUID && usuarioEsUUID) {
+      try {
+        await apiAsignarSupervisor(torneo.id, { usuarioId: supervisorSeleccionadoId });
+      } catch (err: any) {
+        setErrorSupervisor(err.message || "Error al asignar supervisor");
+        return;
+      }
+    }
+
     setTodosSupervisores((prev) =>
       prev.map((s) =>
         s.id === supervisorSeleccionadoId
@@ -321,6 +359,7 @@ export default function TorneoDetalle({ id }: { id: string }) {
           : s
       )
     );
+    setToastMensaje("Supervisor asignado con éxito");
     setModalAsignarSupervisor(false);
   }
 
@@ -328,8 +367,22 @@ export default function TorneoDetalle({ id }: { id: string }) {
     setSupervisorADesasignar(s);
   }
 
-  function confirmarDesasignarSupervisor() {
+  
+  async function confirmarDesasignarSupervisor() {
     if (!torneo || !supervisorADesasignar) return;
+
+    const esUUID = /^[0-9a-fA-F-]{36}$/.test(torneo.id);
+    const usuarioEsUUID = /^[0-9a-fA-F-]{36}$/.test(supervisorADesasignar.id);
+
+    if (esUUID && usuarioEsUUID) {
+      try {
+        await apiQuitarSupervisor(torneo.id, supervisorADesasignar.id);
+      } catch (err: any) {
+        alert(err.message || "Error al quitar supervisor");
+        return;
+      }
+    }
+
     setTodosSupervisores((prev) =>
       prev.map((item) =>
         item.id === supervisorADesasignar.id
@@ -337,6 +390,7 @@ export default function TorneoDetalle({ id }: { id: string }) {
           : item
       )
     );
+    setToastMensaje(`Se quitó a ${supervisorADesasignar.nombre} del torneo`);
     setSupervisorADesasignar(null);
   }
 
@@ -1809,6 +1863,12 @@ export default function TorneoDetalle({ id }: { id: string }) {
                     ))}
                   </select>
                 </div>
+
+                {errorSupervisor && (
+                  <p className="bo-field-error" style={{ marginTop: ".5rem" }}>
+                    {errorSupervisor}
+                  </p>
+                )}
 
                 <div className="modal-form-actions" style={{ marginTop: "1.2rem" }}>
                   <button
