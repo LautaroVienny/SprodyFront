@@ -28,7 +28,8 @@ import {
   sanitizarTexto,
 } from "@/lib/validaciones";
 
-import { apiActualizarTorneo, apiGenerarInvitacion } from "@/lib/api";
+import { apiActualizarTorneo, apiGenerarInvitacion, apiListarTorneos } from "@/lib/api";
+import type { TorneoCardResponse } from "@/lib/types/torneos";
 
 
 type Filtro = "Todos" | "Activos" | "Próximos" | "Finalizados";
@@ -59,7 +60,9 @@ const DEPORTES_MAP: Record<string, string> = {
 function TorneosContenido() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [torneosList, setTorneosList] = useState<Torneo[]>(() => [...TORNEOS]);
+    const [torneosList, setTorneosList] = useState<Torneo[]>([]);
+  const [cargando, setCargando] = useState(true);
+  const [errorCarga, setErrorCarga] = useState<string | null>(null);
   const [toastMensaje, setToastMensaje] = useState("");
   const [filtro, setFiltro] = useState<Filtro>("Todos");
   const [busqueda, setBusqueda] = useState("");
@@ -67,9 +70,37 @@ function TorneosContenido() {
   const TORNEOS_POR_PAGINA = 10;
   const [guardando, setGuardando] = useState(false);
 
-  // Al montar o cambiar la lista TORNEOS, aseguramos sincronizar
+  async function cargarTorneos() {
+    try {
+      setCargando(true);
+      setErrorCarga(null);
+      const res = await apiListarTorneos({ soloMisTorneos: true, limit: 50 });
+      // Adaptamos al tipo Torneo que maneja el formulario de edición y la tabla
+      const adaptados: Torneo[] = res.data.map((t) => ({
+        id: t.id,
+        nombre: t.nombre,
+        deporte: t.deporteNombre,
+        estado: "En curso",
+        publico: t.visibilidad === "publico",
+        jugadores: t.cantidadParticipantes,
+        pozo: "$0",
+        ciudad: t.ciudad || undefined,
+        direccion: t.complejo || undefined,
+        costoInscripcion: undefined,
+        aliasTransferencia: undefined,
+        partidosPendientes: [],
+        equipos: [],
+      }));
+      setTorneosList(adaptados);
+    } catch (err: any) {
+      setErrorCarga(err.message || "Error al cargar los torneos");
+    } finally {
+      setCargando(false);
+    }
+  }
+
   useEffect(() => {
-    setTorneosList([...TORNEOS]);
+    cargarTorneos();
   }, []);
 
   // Verificar si venimos de crear un torneo (?creado=1)
@@ -309,70 +340,88 @@ function TorneosContenido() {
                   <th className="bo-table-action">Acciones</th>
                 </tr>
               </thead>
-              <tbody>
-                {torneosPaginados.map((t) => {
-                  const vis = pillVisibilidad(t.publico);
-                  const esPrivado = !(t.publico ?? true);
-                  return (
-                    <tr
-                      key={t.id}
-                      className="bo-row-clickable"
-                      onClick={() => router.push(`/backoffice/torneos/${t.id}`)}
-                    >
-                      <td>{t.nombre}</td>
-                      <td>{t.deporte}</td>
-                      <td>
-                        <span className={vis.clase}>{vis.texto}</span>
-                      </td>
-                      <td>
-                        <span className={pillClase(t.estado)}>{t.estado}</span>
-                      </td>
-                      <td>{t.jugadores}</td>
-                      <td>{t.pozo}</td>
-                      <td className="bo-table-action">
-                        <div className="bo-table-action-group">
-                          {esPrivado && (
-                            <button
-                              type="button"
-                              className="bo-icon-btn"
-                              aria-label={`Copiar link de invitación del torneo ${t.nombre}`}
-                              title="Copiar link del torneo"
-                              onClick={(e) => copiarLink(t, e)}
-                            >
-                              <CopyIcon />
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            className="bo-icon-btn"
-                            aria-label={`Editar torneo ${t.nombre}`}
-                            title="Editar torneo"
-                            onClick={(e) => abrirEditar(t, e)}
-                          >
-                            <EditIcon />
-                          </button>
-                          <button
-                            type="button"
-                            className="bo-icon-btn bo-icon-btn-danger"
-                            aria-label={`Eliminar torneo ${t.nombre}`}
-                            title="Eliminar torneo"
-                            onClick={(e) => abrirEliminar(t, e)}
-                          >
-                            <TrashIcon />
-                          </button>
-                        </div>
+                <tbody>
+                  {cargando ? (
+                    <tr>
+                      <td colSpan={7} className="bo-table-empty">
+                        Cargando torneos...
                       </td>
                     </tr>
-                  );
-                })}
-                {visibles.length === 0 && (
-                  <tr>
-                    <td colSpan={7} className="bo-table-empty">
-                      No hay torneos que coincidan con la búsqueda.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
+                  ) : errorCarga ? (
+                    <tr>
+                      <td colSpan={7} className="bo-table-empty" style={{ color: "#c83b31" }}>
+                        {errorCarga}
+                      </td>
+                    </tr>
+                  ) : (
+                    <>
+                      {torneosPaginados.map((t) => {
+                        const esPrivado = !t.publico;
+                        const vis = pillVisibilidad(t.publico);
+                        return (
+                          <tr
+                            key={t.id}
+                            className="bo-row-clickable"
+                            onClick={() => router.push(`/backoffice/torneos/${t.id}`)}
+                          >
+                            <td>{t.nombre}</td>
+                            <td>{t.deporte}</td>
+                            <td>
+                              <span className={vis.clase}>{vis.texto}</span>
+                            </td>
+                            <td>
+                              <span className={pillClase(t.estado)}>{t.estado}</span>
+                            </td>
+                            <td>{t.jugadores}</td>
+                            <td>{t.pozo}</td>
+                            <td className="bo-table-action">
+                              <div className="bo-table-action-group">
+                                {esPrivado && (
+                                  <button
+                                    type="button"
+                                    className="bo-icon-btn"
+                                    aria-label={`Copiar link de invitación del torneo ${t.nombre}`}
+                                    title="Copiar link del torneo"
+                                    onClick={(e) => copiarLink(t, e)}
+                                  >
+                                    <CopyIcon />
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  className="bo-icon-btn"
+                                  aria-label={`Editar torneo ${t.nombre}`}
+                                  title="Editar torneo"
+                                  onClick={(e) => abrirEditar(t, e)}
+                                >
+                                  <EditIcon />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="bo-icon-btn bo-icon-btn-danger"
+                                  aria-label={`Eliminar torneo ${t.nombre}`}
+                                  title="Eliminar torneo"
+                                  onClick={(e) => abrirEliminar(t, e)}
+                                >
+                                  <TrashIcon />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                      {visibles.length === 0 && (
+                        <tr>
+                          <td colSpan={7} className="bo-table-empty">
+                            {busqueda.trim() !== "" || filtro !== "Todos"
+                              ? "No hay torneos que coincidan con la búsqueda."
+                              : "Todavía no creaste torneos. Hacé clic en \"Crear torneo\" para empezar."}
+                          </td>
+                        </tr>
+                      )}
+                    </>
+                  )}
+                </tbody>
             </table>
           </div>
 

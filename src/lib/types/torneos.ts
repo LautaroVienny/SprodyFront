@@ -120,3 +120,24 @@ export interface TorneosPageResponse {
   data: TorneoCardResponse[];
   meta: TorneoPaginationMeta;
 }
+
+export interface StandingUser {
+  id: string;
+  nombre: string;
+  apellido: string | null;
+}
+
+export interface StandingItem {
+  posicion: number;
+  usuario: StandingUser;
+  puntos: number;
+  aciertosExactos: number;
+  aciertosGanador: number;
+  pronosticosEvaluados: number;
+  recibePremio: boolean;
+}
+
+export interface StandingPageResponse {
+  data: StandingItem[];
+  meta: TorneoPaginationMeta;
+}

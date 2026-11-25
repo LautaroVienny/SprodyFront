@@ -13,7 +13,7 @@ import {
 import { CrearTorneoPayload, TorneoCreadoResponse, GenerarInvitacionResponse, 
   ResolverInvitacionResponse, ActualizarTorneoPayload, AsignarSupervisorPayload, 
   SupervisorTorneoResponse, RespuestaUnirseTorneo, SolicitudIngresoResponse,
-  ListarTorneosParams, TorneosPageResponse} from "./types/torneos";
+  ListarTorneosParams, TorneosPageResponse, StandingPageResponse} from "./types/torneos";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
 
@@ -360,6 +360,30 @@ export async function apiListarTorneos(params?: ListarTorneosParams): Promise<To
   const data = await res.json();
   if (!res.ok) {
     throw new Error(data.message || "Error al obtener los torneos");
+  }
+  return data;
+}
+
+// Obtiene la tabla de posiciones / ranking del torneo
+export async function apiListarPosiciones(
+  torneoId: string,
+  params?: { page?: number; limit?: number; busqueda?: string }
+): Promise<StandingPageResponse> {
+  const query = new URLSearchParams();
+  if (params?.page) query.append("page", String(params.page));
+  if (params?.limit) query.append("limit", String(params.limit));
+  if (params?.busqueda) query.append("busqueda", params.busqueda);
+
+  const qs = query.toString();
+  const url = `${API_URL}/torneos/${torneoId}/posiciones${qs ? `?${qs}` : ""}`;
+
+  const res = await fetch(url, {
+    method: "GET",
+    credentials: "include",
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.message || "Error al obtener las posiciones");
   }
   return data;
 }

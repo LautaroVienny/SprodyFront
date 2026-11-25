@@ -6,13 +6,11 @@ import JugadorHeader from "@/components/JugadorHeader";
 import TorneoCard from "@/components/TorneoCard";
 import Paginacion from "@/components/Paginacion";
 import { SearchIcon } from "@/components/BackofficeIcons";
-import {
-  esFavorito,
-  getPronosticos,
-  puntosDelJugadorEn,
-  torneosInscriptos,
-} from "@/data/jugador";
+import { esFavorito } from "@/data/jugador";
 import { useAccesoJugador } from "@/lib/jugador-auth";
+import { apiListarTorneos } from "@/lib/api";
+import type { TorneoCardResponse } from "@/lib/types/torneos";
+import type { Torneo } from "@/data/torneos";
 
 function StarIcon({ filled }: { filled: boolean }) {
   return (
@@ -33,6 +31,9 @@ function StarIcon({ filled }: { filled: boolean }) {
 
 export default function MisTorneosPage() {
   const acceso = useAccesoJugador();
+  const [torneos, setTorneos] = useState<TorneoCardResponse[]>([]);
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [busqueda, setBusqueda] = useState("");
   const [ciudadSeleccionada, setCiudadSeleccionada] = useState("Todas");
   const [priorizarFavoritos, setPriorizarFavoritos] = useState(false);
@@ -40,7 +41,6 @@ export default function MisTorneosPage() {
   const [paginaActual, setPaginaActual] = useState(1);
   const TORNEOS_POR_PAGINA = 12;
 
-  // Escuchar si se cambia un favorito en otra pestaña o pantalla
   useEffect(() => {
     function onCambio() {
       setVersionFavoritos((v) => v + 1);
@@ -49,28 +49,45 @@ export default function MisTorneosPage() {
     return () => window.removeEventListener("sprody:favoritos-cambio", onCambio);
   }, []);
 
-  const torneosBase = torneosInscriptos();
-  const pronosticos = getPronosticos();
+  useEffect(() => {
+    async function cargarMisTorneos() {
+      try {
+        setCargando(true);
+        setError(null);
+        // Pedimos los torneos donde el usuario está inscripto (soloMisTorneos=true)
+        const res = await apiListarTorneos({ soloMisTorneos: true, limit: 50 });
+        setTorneos(res.data);
+      } catch (err: any) {
+        setError(err.message || "Error al cargar tus torneos");
+      } finally {
+        setCargando(false);
+      }
+    }
+    cargarMisTorneos();
+  }, []);
 
   const ciudadesDisponibles = useMemo(() => {
     const set = new Set<string>();
-    torneosBase.forEach((t) => {
-      if (t.ciudad) set.add(t.ciudad);
+    torneos.forEach((t) => {
+      if (t.ciudad && t.ciudad.trim()) set.add(t.ciudad.trim());
     });
-    return ["Todas", ...Array.from(set).sort((a, b) => a.localeCompare(b))];
-  }, [torneosBase]);
+    return ["Todas", ...Array.from(set).sort((a, b) => a.localeCompare(b, "es"))];
+  }, [torneos]);
 
-  const torneos = useMemo(() => {
+  const visibles = useMemo(() => {
     const texto = busqueda.trim().toLowerCase();
-    const filtrados = torneosBase.filter((t) => {
-      const coincideTexto =
-        texto === "" ||
-        t.nombre.toLowerCase().includes(texto) ||
-        t.deporte.toLowerCase().includes(texto) ||
-        (t.ciudad && t.ciudad.toLowerCase().includes(texto));
-      const coincideCiudad =
-        ciudadSeleccionada === "Todas" || t.ciudad === ciudadSeleccionada;
-      return coincideTexto && coincideCiudad;
+    const filtrados = torneos.filter((t) => {
+      if (ciudadSeleccionada !== "Todas" && t.ciudad !== ciudadSeleccionada) {
+        return false;
+      }
+      if (texto !== "") {
+        return (
+          t.nombre.toLowerCase().includes(texto) ||
+          t.deporteNombre.toLowerCase().includes(texto) ||
+          (t.ciudad && t.ciudad.toLowerCase().includes(texto))
+        );
+      }
+      return true;
     });
 
     if (priorizarFavoritos) {
@@ -82,14 +99,13 @@ export default function MisTorneosPage() {
     }
 
     return filtrados;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [busqueda, ciudadSeleccionada, priorizarFavoritos, torneosBase]);
+  }, [busqueda, ciudadSeleccionada, priorizarFavoritos, torneos]);
 
-  const totalPaginas = Math.ceil(torneos.length / TORNEOS_POR_PAGINA) || 1;
+  const totalPaginas = Math.ceil(visibles.length / TORNEOS_POR_PAGINA) || 1;
   const torneosPaginados = useMemo(() => {
     const inicio = (paginaActual - 1) * TORNEOS_POR_PAGINA;
-    return torneos.slice(inicio, inicio + TORNEOS_POR_PAGINA);
-  }, [torneos, paginaActual]);
+    return visibles.slice(inicio, inicio + TORNEOS_POR_PAGINA);
+  }, [visibles, paginaActual]);
 
   if (acceso.estado !== "ok") return null;
 
@@ -155,24 +171,41 @@ export default function MisTorneosPage() {
           </div>
         </div>
 
-        {torneos.length > 0 ? (
+                {cargando ? (
+          <p className="bo-empty-note">Cargando tus torneos...</p>
+        ) : error ? (
+          <p className="bo-empty-note" style={{ color: "#c83b31" }}>{error}</p>
+        ) : visibles.length > 0 ? (
           <>
             <div className="jg-card-grid">
-              {torneosPaginados.map((t) => (
-                <TorneoCard
-                  key={t.id}
-                  torneo={t}
-                  href={`/jugador/torneos/${t.id}`}
-                  destacado={`${puntosDelJugadorEn(t, pronosticos)} pts`}
-                  onToggleFavorito={() => setVersionFavoritos((v) => v + 1)}
-                />
-              ))}
+              {torneosPaginados.map((t) => {
+                const adaptado: Torneo = {
+                  id: t.id,
+                  nombre: t.nombre,
+                  deporte: t.deporteNombre,
+                  estado: "En curso",
+                  publico: t.visibilidad === "publico",
+                  jugadores: t.cantidadParticipantes,
+                  pozo: "$0",
+                  ciudad: t.ciudad || undefined,
+                  direccion: t.complejo || undefined,
+                  partidosPendientes: [],
+                  equipos: [],
+                };
+                return (
+                  <TorneoCard
+                    key={t.id}
+                    torneo={adaptado}
+                    href={`/jugador/torneos/${t.id}`}
+                  />
+                );
+              })}
             </div>
 
             <Paginacion
               paginaActual={paginaActual}
               totalPaginas={totalPaginas}
-              totalElementos={torneos.length}
+              totalElementos={visibles.length}
               porPagina={TORNEOS_POR_PAGINA}
               onCambiarPagina={(pag) => setPaginaActual(pag)}
             />

@@ -126,18 +126,26 @@ export default function TorneoCard({
         )}
       </p>
 
-      {(!ocultarPozo || destacado) && (
-        <div className="jg-card-bottom">
-          {!ocultarPozo ? (
-            <span>
-              Pozo: <strong>{torneo.pozo}</strong>
+      <div className="jg-card-bottom">
+        {!ocultarPozo ? (
+          <span>
+            Pozo: <strong>{torneo.pozo}</strong>
+          </span>
+        ) : (
+          <span style={{ fontSize: "0.82rem", color: "var(--suave-claro)", fontWeight: 600 }}>
+            👥 {torneo.jugadores} {torneo.jugadores === 1 ? "inscripto" : "inscriptos"}
+          </span>
+        )}
+
+        <div style={{ display: "flex", alignItems: "center", gap: ".5rem" }}>
+          {!ocultarPozo && (
+            <span style={{ fontSize: "0.82rem", color: "var(--suave-claro)", fontWeight: 600 }}>
+              👥 {torneo.jugadores}
             </span>
-          ) : (
-            <span />
           )}
           {destacado && <span className="jg-card-destacado">{destacado}</span>}
         </div>
-      )}
+      </div>
 
       {!ocultarPago && !torneo.publico && (torneo.costoInscripcion || torneo.aliasTransferencia || torneo.direccion) && (
         <div className="jg-card-pago">

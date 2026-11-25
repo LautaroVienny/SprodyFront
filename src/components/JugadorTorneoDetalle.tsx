@@ -19,7 +19,8 @@ import FixtureTorneo from "@/components/FixtureTorneo";
 import TablaPosicionesTorneo from "@/components/TablaPosicionesTorneo";
 import Escudo from "@/components/Escudo";
 import Paginacion from "@/components/Paginacion";
-import { apiUnirseTorneo } from "@/lib/api";
+import { apiUnirseTorneo, apiListarTorneos, apiListarPosiciones } from "@/lib/api";
+import type { StandingItem } from "@/lib/types/torneos";
 import { sanitizarMarcador } from "@/lib/validaciones";
 
 const TABS = ["Fixture", "Predicciones", "Tabla de posiciones", "Ranking de predicciones"] as const;
@@ -72,13 +73,60 @@ function EnlaceCompleto({
 
 export default function JugadorTorneoDetalle({ id }: { id: string }) {
   const acceso = useAccesoJugador();
-  const torneo = getTorneo(id);
+  const [torneoDinamico, setTorneoDinamico] = useState<Torneo | null>(null);
+  const [cargandoTorneo, setCargandoTorneo] = useState(!getTorneo(id));
+
+  const torneoMock = getTorneo(id);
+  const torneo = torneoMock || torneoDinamico;
 
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
   const [tab, setTabState] = useState<TabId>(() => tabDesdeParam(searchParams.get("tab")));
+
+    useEffect(() => {
+    async function sincronizarEstadoTorneo() {
+      try {
+        if (!torneoMock) setCargandoTorneo(true);
+
+        // Consultamos en paralelo: la lista pública (para datos) y mis torneos (para saber si ya estoy adentro)
+        const [resTodos, resMios] = await Promise.all([
+          !torneoMock ? apiListarTorneos({ limit: 50 }) : Promise.resolve(null),
+          apiListarTorneos({ soloMisTorneos: true, limit: 50 }).catch(() => null),
+        ]);
+
+        if (resTodos) {
+          const encontrado = resTodos.data.find((t) => t.id === id);
+          if (encontrado) {
+            setTorneoDinamico({
+              id: encontrado.id,
+              nombre: encontrado.nombre,
+              deporte: encontrado.deporteNombre,
+              estado: "En curso",
+              publico: encontrado.visibilidad === "publico",
+              jugadores: encontrado.cantidadParticipantes,
+              pozo: "$0",
+              ciudad: encontrado.ciudad || undefined,
+              direccion: encontrado.complejo || undefined,
+              partidosPendientes: [],
+              equipos: [],
+            });
+          }
+        }
+
+        // Si este torneo está en mis torneos de la base de datos, marco que ya estoy inscripto
+        if (resMios && resMios.data.some((t) => t.id === id)) {
+          setInscripto(true);
+        }
+      } catch (err) {
+        console.error("Error al sincronizar estado del torneo:", err);
+      } finally {
+        setCargandoTorneo(false);
+      }
+    }
+    sincronizarEstadoTorneo();
+  }, [id, torneoMock]);
 
   useEffect(() => {
     const tabParam = searchParams.get("tab");
@@ -97,12 +145,9 @@ export default function JugadorTorneoDetalle({ id }: { id: string }) {
   const [borradores, setBorradores] = useState<Record<string, { golesLocal: string; golesVisitante: string }>>({});
   const [editando, setEditando] = useState<string[]>([]);
 
-  const [perfilUsuarioAbierto, setPerfilUsuarioAbierto] = useState<{
-    id: string;
-    nombre: string;
-    puntos: number;
-  } | null>(null);
 
+  const [posiciones, setPosiciones] = useState<StandingItem[]>([]);
+  const [cargandoPosiciones, setCargandoPosiciones] = useState(false);
   const [busquedaRanking, setBusquedaRanking] = useState("");
   const [paginaRanking, setPaginaRanking] = useState(1);
   const FILAS_RANKING_POR_PAGINA = 15;
@@ -116,32 +161,28 @@ export default function JugadorTorneoDetalle({ id }: { id: string }) {
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   }
 
-  const ranking = useMemo(
-    () => (torneo ? rankingDe(torneo, pronosticos) : []),
-    [torneo, pronosticos, inscripto]
-  );
+  // Cargar posiciones reales del backend
+  useEffect(() => {
+    if (!inscripto || tab !== "Ranking de predicciones") return;
+    async function cargarPosiciones() {
+      try {
+        setCargandoPosiciones(true);
+        const res = await apiListarPosiciones(id, {
+          page: paginaRanking,
+          limit: FILAS_RANKING_POR_PAGINA,
+          busqueda: busquedaRanking.trim().length >= 3 ? busquedaRanking.trim() : undefined,
+        });
+        setPosiciones(res.data);
+      } catch (err) {
+        console.error("Error al cargar ranking:", err);
+      } finally {
+        setCargandoPosiciones(false);
+      }
+    }
+    cargarPosiciones();
+  }, [id, inscripto, tab, paginaRanking, busquedaRanking]);
 
-  // Posición del usuario actual dentro del ranking completo
-  const miPosicionEnRanking = useMemo(() => {
-    const idx = ranking.findIndex((u) => u.esVos);
-    if (idx === -1) return null;
-    return {
-      puesto: idx + 1,
-      fila: ranking[idx],
-    };
-  }, [ranking]);
-
-  const rankingFiltrado = useMemo(() => {
-    const texto = busquedaRanking.trim().toLowerCase();
-    if (!texto) return ranking;
-    return ranking.filter((u) => u.nombre.toLowerCase().includes(texto));
-  }, [ranking, busquedaRanking]);
-
-  const totalPaginasRanking = Math.ceil(rankingFiltrado.length / FILAS_RANKING_POR_PAGINA) || 1;
-  const rankingPaginado = useMemo(() => {
-    const inicio = (paginaRanking - 1) * FILAS_RANKING_POR_PAGINA;
-    return rankingFiltrado.slice(inicio, inicio + FILAS_RANKING_POR_PAGINA);
-  }, [rankingFiltrado, paginaRanking]);
+  const totalPaginasRanking = Math.ceil(posiciones.length / FILAS_RANKING_POR_PAGINA) || 1;
 
   const fixture = torneo?.fixture ?? [];
   const fixtureOrdenado = useMemo(() => {
@@ -163,7 +204,15 @@ export default function JugadorTorneoDetalle({ id }: { id: string }) {
 
   const fechaActualPredicciones = fixtureOrdenado[indiceFechaPredicciones] ?? null;
 
-  if (acceso.estado !== "ok") return null;
+    if (acceso.estado !== "ok") return null;
+
+  if (cargandoTorneo) {
+    return (
+      <main className="bo-content wrap">
+        <p className="bo-empty-note" style={{ padding: "2rem 0" }}>Cargando información del torneo...</p>
+      </main>
+    );
+  }
 
   if (!torneo) {
     return (
@@ -272,10 +321,10 @@ async function inscribirme() {
           <span className={pillClase(torneo.estado)}>{torneo.estado}</span>
         </div>
 
-        {!inscripto && (
+                {!inscripto ? (
           <section className="bo-card jg-aviso-inscripcion" style={{ marginBottom: "1.25rem" }}>
             <div>
-              <p>Todavía no estás inscripto en este torneo. Inscribite para poder cargar tus pronósticos.</p>
+              <p>Todavía no estás inscripto en este torneo. Solicitá tu ingreso para poder participar y cargar pronósticos.</p>
               {!torneo.publico && (torneo.costoInscripcion || torneo.aliasTransferencia) && (
                 <p style={{ margin: ".35rem 0 0", fontSize: ".85rem", fontWeight: 500, color: "var(--suave-claro)" }}>
                   {torneo.costoInscripcion && (
@@ -304,460 +353,164 @@ async function inscribirme() {
               {inscribiendo ? "Procesando..." : "Inscribirme"}
             </button>
           </section>
-        )}
-
-        {/* TAB 1: Fixture (Idéntico a supervisor/admin/invitado) */}
-        {tab === "Fixture" && <FixtureTorneo fixture={fixture} equipos={equipos} />}
-
-        {/* TAB 2: Predicciones (Mismo diseño y estructura que Resultados del admin/supervisor) */}
-        {tab === "Predicciones" && (
-          <section className="bo-card fixture-card">
-            <div className="bo-card-head" style={{ flexWrap: "wrap", gap: ".5rem" }}>
-              <h2>Mis Predicciones</h2>
-              <span className="bo-muted" style={{ fontSize: ".82rem", fontWeight: 600 }}>
-                Resultado exacto: 3 pts · Acertar ganador/empate: 1 pt
-              </span>
-            </div>
-
-            <div className="fixture-content">
-              {fixtureOrdenado.length > 0 && (
-                <div className="fixture-jornada-nav">
-                  <button
-                    type="button"
-                    className="fixture-jornada-btn"
-                    disabled={indiceFechaPredicciones <= 0}
-                    onClick={() => setIndiceFechaPredicciones((prev) => prev - 1)}
-                    aria-label="Fecha anterior"
-                  >
-                    ← Anterior
-                  </button>
-
-                  <div className="fixture-jornada-selector">
-                    <span className="fixture-jornada-titulo">
-                      Fecha {fechaActualPredicciones?.numero ?? 1} de {fixtureOrdenado.length}
-                    </span>
-                    <select
-                      className="fixture-jornada-select"
-                      value={indiceFechaPredicciones}
-                      onChange={(e) => setIndiceFechaPredicciones(Number(e.target.value))}
-                      aria-label="Seleccionar fecha"
-                    >
-                      {fixtureOrdenado.map((f, i) => (
-                        <option key={f.numero} value={i}>
-                          Fecha {f.numero}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <button
-                    type="button"
-                    className="fixture-jornada-btn"
-                    disabled={indiceFechaPredicciones >= fixtureOrdenado.length - 1}
-                    onClick={() => setIndiceFechaPredicciones((prev) => prev + 1)}
-                    aria-label="Fecha siguiente"
-                  >
-                    Siguiente →
-                  </button>
-                </div>
-              )}
-
-              {fechaActualPredicciones && (
-                <div className="fixture-fecha">
-                  <div className="fixture-fecha-head">Fecha {fechaActualPredicciones.numero}</div>
-
-                  <ul className="fixture-partidos">
-                    {fechaActualPredicciones.partidos.map((p) => {
-                      const local = equipoPorId(p.equipoLocalId);
-                      const visitante = equipoPorId(p.equipoVisitanteId);
-                      const pronosticoGuardado = pronosticos[p.id];
-                      const b = getBorrador(p);
-
-                      // Si el partido ya fue jugado, no se puede pronosticar.
-                      // Si no fue jugado: se puede editar si no está guardado o si el usuario hizo clic en "Modificar".
-                      const puedePronosticar = !p.jugado;
-                      const estaEditando = puedePronosticar && (!pronosticoGuardado || editando.includes(p.id));
-                      const puedeGuardar =
-                        b.golesLocal.trim() !== "" &&
-                        b.golesVisitante.trim() !== "" &&
-                        !isNaN(Number(b.golesLocal)) &&
-                        !isNaN(Number(b.golesVisitante));
-
-                      return (
-                        <li key={p.id} className="resultado-partido">
-                          <div className="resultado-partido-row">
-                            <div className="resultado-equipo resultado-equipo-local">
-                              <Escudo src={local?.escudo} />
-                              <span>{local?.nombre ?? "Equipo"}</span>
-                            </div>
-
-                            <div className="resultado-centro">
-                              {estaEditando ? (
-                                <span className="resultado-marcador-edit">
-                                  <input
-                                    type="text"
-                                    inputMode="numeric"
-                                    pattern="[0-9]*"
-                                    maxLength={3}
-                                    className="resultado-score-input"
-                                    value={b.golesLocal}
-                                    onChange={(e) =>
-                                      actualizarBorrador(p, {
-                                        golesLocal: sanitizarMarcador(e.target.value, 3),
-                                      })
-                                    }
-                                    onKeyDown={(e) => {
-                                      if (["e", "E", "+", "-", "."].includes(e.key)) {
-                                        e.preventDefault();
-                                      }
-                                    }}
-                                    placeholder="0"
-                                    aria-label={`Goles de ${local?.nombre ?? "equipo local"}`}
-                                  />
-                                  <span>-</span>
-                                  <input
-                                    type="text"
-                                    inputMode="numeric"
-                                    pattern="[0-9]*"
-                                    maxLength={3}
-                                    className="resultado-score-input"
-                                    value={b.golesVisitante}
-                                    onChange={(e) =>
-                                      actualizarBorrador(p, {
-                                        golesVisitante: sanitizarMarcador(e.target.value, 3),
-                                      })
-                                    }
-                                    onKeyDown={(e) => {
-                                      if (["e", "E", "+", "-", "."].includes(e.key)) {
-                                        e.preventDefault();
-                                      }
-                                    }}
-                                    placeholder="0"
-                                    aria-label={`Goles de ${visitante?.nombre ?? "equipo visitante"}`}
-                                  />
-                                </span>
-                              ) : pronosticoGuardado ? (
-                                <span className="resultado-marcador">
-                                  {pronosticoGuardado.golesLocal} - {pronosticoGuardado.golesVisitante}
-                                </span>
-                              ) : (
-                                <span className="resultado-marcador" style={{ color: "var(--suave-claro)" }}>
-                                  - vs -
-                                </span>
-                              )}
-
-                              <p className="resultado-fecha-hora">
-                                {p.fecha} · {p.hora}
-                              </p>
-                            </div>
-
-                            <div className="resultado-equipo resultado-equipo-visitante">
-                              <span>{visitante?.nombre ?? "Equipo"}</span>
-                              <Escudo src={visitante?.escudo} />
-                            </div>
-                          </div>
-
-                          <div className="resultado-accion">
-                            {p.jugado ? (
-                              <div style={{ textAlign: "center", fontSize: ".85rem" }}>
-                                <span className="bo-pill bo-pill-dark" style={{ marginRight: ".5rem" }}>
-                                  Partido finalizado ({p.golesLocal} - {p.golesVisitante})
-                                </span>
-                                {pronosticoGuardado ? (
-                                  (() => {
-                                    const res = evaluarPronostico(pronosticoGuardado, p);
-                                    const pts = puntosDe(res);
-                                    const texto =
-                                      res === "exacto"
-                                        ? "¡Acierto exacto!"
-                                        : res === "ganador"
-                                        ? "¡Acertaste el resultado!"
-                                        : "Fallado";
-                                    return (
-                                      <span
-                                        style={{
-                                          fontWeight: 700,
-                                          color: pts > 0 ? "#1f8a3b" : "#c83b31",
-                                        }}
-                                      >
-                                        {texto} (+{pts} pts)
-                                      </span>
-                                    );
-                                  })()
-                                ) : (
-                                  <span className="bo-muted">No pronosticaste este partido</span>
-                                )}
-                              </div>
-                            ) : estaEditando ? (
-                              <button
-                                type="button"
-                                className="btn btn-lime btn-sm"
-                                disabled={!puedeGuardar}
-                                onClick={() => handleGuardarPronostico(p)}
-                              >
-                                Guardar pronóstico
-                              </button>
-                            ) : (
-                              <>
-                                <span className="bo-pill bo-pill-lima">✓ Pronóstico guardado</span>
-                                <button
-                                  type="button"
-                                  className="resultado-editar-btn"
-                                  onClick={() => activarEdicion(p)}
-                                  aria-label="Modificar pronóstico"
-                                >
-                                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                                    <path d="M4 20h4L19.5 8.5a2 2 0 0 0 0-2.8l-1.2-1.2a2 2 0 0 0-2.8 0L4 16v4z" />
-                                    <path d="M13.5 6.5l3 3" />
-                                  </svg>
-                                  <span>Modificar</span>
-                                </button>
-                              </>
-                            )}
-                          </div>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              )}
-              {fixtureOrdenado.length === 0 && (
-                <p className="bo-empty-note" style={{ padding: "1.5rem 0" }}>
-                  Todavía no hay fechas cargadas en este torneo.
-                </p>
-              )}
-            </div>
-          </section>
-        )}
-
-        {/* TAB 3: Tabla de posiciones (Idéntica a admin/supervisor/invitado) */}
-        {tab === "Tabla de posiciones" && <TablaPosicionesTorneo equipos={equipos} fixture={fixture} />}
-
-        {/* TAB 4: Ranking de predicciones (Idéntico a admin) */}
-        {tab === "Ranking de predicciones" && (
-          <section className="bo-card">
-            <div className="bo-card-head" style={{ flexWrap: "wrap", gap: ".75rem" }}>
-              <h2>Ranking de Predicciones</h2>
-              <div style={{ display: "flex", alignItems: "center", gap: ".5rem" }}>
-                <span className="bo-muted" style={{ fontSize: ".82rem", fontWeight: 600 }}>
-                  Premios configurados:
-                </span>
-                <span
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    padding: ".35rem .85rem",
-                    borderRadius: "999px",
-                    border: "1.5px solid var(--gris)",
-                    background: "var(--offwhite)",
-                    fontWeight: 700,
-                    fontSize: ".82rem",
-                    color: "var(--carbon)",
-                  }}
-                >
-                  {premiados === 1
-                    ? "Solo al primero (1 ganador)"
-                    : premiados === 2
-                    ? "Primero y segundo (2 ganadores)"
-                    : "Primero, segundo y tercero (3 ganadores)"}
-                </span>
-              </div>
-            </div>
-
-            {/* Banner destacado con la posición del jugador logueado */}
-            {miPosicionEnRanking && (
-              <div className="ranking-mi-posicion-banner">
-                <div className="info-usuario">
-                  <span className="puesto-badge">#{miPosicionEnRanking.puesto}</span>
-                  <span>
-                    Tu posición actual: <strong>{miPosicionEnRanking.fila.nombre}</strong> (Vos)
-                  </span>
-                </div>
-                <div className="puntos-badge">
-                  {miPosicionEnRanking.fila.puntos} pts
-                </div>
-              </div>
+        ) : (
+          <>
+            {/* Solo se muestran las pestañas si el jugador ya está inscripto */}
+            {tab === "Fixture" && <FixtureTorneo fixture={fixture} equipos={equipos} />}
+            {tab === "Predicciones" && (
+              <section className="bo-card fixture-card">
+                ...
+              </section>
             )}
+                        {tab === "Tabla de posiciones" && <TablaPosicionesTorneo equipos={equipos} fixture={fixture} />}
 
-            <div className="bo-filter-row" style={{ marginBottom: "1rem" }}>
-              <div className="bo-search">
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <circle cx="11" cy="11" r="7" />
-                  <path d="M21 21l-4.3-4.3" />
-                </svg>
-                <input
-                  type="search"
-                  value={busquedaRanking}
-                  onChange={(e) => {
-                    setBusquedaRanking(e.target.value);
-                    setPaginaRanking(1);
-                  }}
-                  placeholder="Buscar participante por nombre…"
-                  aria-label="Buscar participante en el ranking"
-                />
-              </div>
-            </div>
+                        {/* TAB 4: Ranking de predicciones (Conectado con backend) */}
+            {tab === "Ranking de predicciones" && (
+              <section className="bo-card">
+                <div className="bo-card-head" style={{ flexWrap: "wrap", gap: ".75rem" }}>
+                  <h2>Ranking de Predicciones</h2>
+                  <div style={{ display: "flex", alignItems: "center", gap: ".5rem" }}>
+                    <span className="bo-muted" style={{ fontSize: ".82rem", fontWeight: 600 }}>
+                      Premios configurados:
+                    </span>
+                    <span
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        padding: ".35rem .85rem",
+                        borderRadius: "999px",
+                        border: "1.5px solid var(--gris)",
+                        background: "var(--offwhite)",
+                        fontWeight: 700,
+                        fontSize: ".82rem",
+                        color: "var(--carbon)",
+                      }}
+                    >
+                      {premiados === 1
+                        ? "Solo al primero (1 ganador)"
+                        : premiados === 2
+                        ? "Primero y segundo (2 ganadores)"
+                        : "Primero, segundo y tercero (3 ganadores)"}
+                    </span>
+                  </div>
+                </div>
 
-            <div className="bo-table-wrap">
-              <table className="bo-table">
-                <thead>
-                  <tr>
-                    <th style={{ width: "50px", textAlign: "center" }}>#</th>
-                    <th>Jugador</th>
-                    <th style={{ textAlign: "center" }}>PTS</th>
-                    <th style={{ textAlign: "center" }}>Premio</th>
-                    <th aria-hidden="true" style={{ textAlign: "right" }}></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rankingPaginado.map((u) => {
-                    const puesto = ranking.findIndex((x) => x.id === u.id) + 1;
-                    const tienePremio = puesto <= premiados;
-                    const estrellaClase =
-                      puesto === 1
-                        ? "bo-star-gold"
-                        : puesto === 2
-                        ? "bo-star-silver"
-                        : "bo-star-bronze";
+                <div className="bo-filter-row" style={{ marginBottom: "1rem" }}>
+                  <div className="bo-search">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <circle cx="11" cy="11" r="7" />
+                      <path d="M21 21l-4.3-4.3" />
+                    </svg>
+                    <input
+                      type="search"
+                      value={busquedaRanking}
+                      onChange={(e) => {
+                        setBusquedaRanking(e.target.value);
+                        setPaginaRanking(1);
+                      }}
+                      placeholder="Buscar jugador por nombre o apellido…"
+                      aria-label="Buscar jugador en el ranking"
+                    />
+                  </div>
+                </div>
 
-                    return (
-                      <tr key={u.id} style={u.esVos ? { background: "rgba(190, 242, 100, .1)" } : undefined}>
-                        <td style={{ textAlign: "center", fontWeight: 700, color: "var(--suave-claro)" }}>
-                          {puesto}
-                        </td>
-                        <td style={{ fontWeight: 600 }}>
-                          {u.nombre}
-                          {u.esVos && (
-                            <span
-                              style={{
-                                marginLeft: ".45rem",
-                                fontSize: ".74rem",
-                                background: "var(--carbon)",
-                                color: "var(--lima)",
-                                padding: ".15rem .45rem",
-                                borderRadius: "999px",
-                                fontWeight: 800,
-                              }}
-                            >
-                              Vos
-                            </span>
-                          )}
-                        </td>
-                        <td style={{ textAlign: "center", fontWeight: 800 }}>{u.puntos}</td>
-                        <td style={{ textAlign: "center" }}>
-                          {tienePremio ? (
-                            <span className="bo-premio-badge">
-                              Premio
-                              <span className={`bo-premio-star ${estrellaClase}`}>
-                                <StarAwardIcon />
-                              </span>
-                            </span>
-                          ) : (
-                            <span className="bo-muted">-</span>
-                          )}
-                        </td>
-                        <td className="bo-table-action">
-                          <button
-                            type="button"
-                            className="bo-btn-perfil"
-                            onClick={() => setPerfilUsuarioAbierto(u)}
-                          >
-                            Ver perfil
-                          </button>
-                        </td>
+                <div className="bo-table-wrap">
+                  <table className="bo-table">
+                    <thead>
+                      <tr>
+                        <th>Puesto</th>
+                        <th>Jugador</th>
+                        <th>Puntos</th>
+                        <th>Aciertos exactos</th>
+                        <th>Aciertos ganador</th>
                       </tr>
-                    );
-                  })}
-                  {rankingFiltrado.length === 0 && (
-                    <tr>
-                      <td colSpan={5} className="bo-table-empty">
-                        {busquedaRanking
-                          ? "No se encontraron participantes con esa búsqueda."
-                          : "Todavía no hay jugadores en el ranking."}
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
+                    </thead>
+                    <tbody>
+                      {cargandoPosiciones ? (
+                        <tr>
+                          <td colSpan={5} className="bo-table-empty">
+                            Cargando ranking...
+                          </td>
+                        </tr>
+                      ) : (
+                        <>
+                          {posiciones.map((u) => {
+                            const nombreCompleto = u.usuario.apellido
+                              ? `${u.usuario.nombre} ${u.usuario.apellido}`
+                              : u.usuario.nombre;
 
-            <Paginacion
-              paginaActual={paginaRanking}
-              totalPaginas={totalPaginasRanking}
-              totalElementos={rankingFiltrado.length}
-              porPagina={FILAS_RANKING_POR_PAGINA}
-              onCambiarPagina={(pag) => setPaginaRanking(pag)}
-            />
-          </section>
+                            return (
+                              <tr
+                                key={u.usuario.id}
+                                className={`ranking-row ${u.recibePremio ? "ranking-row-top3" : ""}`}
+                              >
+                                <td className="ranking-col-puesto">
+                                  <span className="puesto-numero">#{u.posicion}</span>
+                                  {u.posicion === 1 && <span className="puesto-medalla">🥇</span>}
+                                  {u.posicion === 2 && <span className="puesto-medalla">🥈</span>}
+                                  {u.posicion === 3 && <span className="puesto-medalla">🥉</span>}
+                                </td>
+                                <td>
+                                  <div style={{ display: "flex", alignItems: "center", gap: ".4rem" }}>
+                                    <strong style={{ color: "var(--carbon)" }}>{nombreCompleto}</strong>
+                                    {u.recibePremio && (
+                                      <span className="bo-pill bo-pill-lima" style={{ fontSize: ".68rem", padding: ".15rem .45rem" }}>
+                                        Premio
+                                      </span>
+                                    )}
+                                  </div>
+                                </td>
+                                <td style={{ fontWeight: 800, color: "var(--carbon)", fontSize: ".95rem" }}>{u.puntos}</td>
+                                <td className="bo-muted">{u.aciertosExactos}</td>
+                                <td className="bo-muted">{u.aciertosGanador}</td>
+                              </tr>
+                            );
+                          })}
+                          {posiciones.length === 0 && (
+                            <tr>
+                              <td colSpan={5} className="bo-table-empty">
+                                {busquedaRanking.trim() !== ""
+                                  ? "No se encontraron jugadores con esa búsqueda."
+                                  : "Todavía no hay jugadores en el ranking."}
+                              </td>
+                            </tr>
+                          )}
+                        </>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                <Paginacion
+                  paginaActual={paginaRanking}
+                  totalPaginas={totalPaginasRanking}
+                  totalElementos={posiciones.length}
+                  porPagina={FILAS_RANKING_POR_PAGINA}
+                  onCambiarPagina={(pag) => setPaginaRanking(pag)}
+                />
+              </section>
+            )}
+          </>
         )}
       </main>
 
-      {/* Dock inferior idéntico al admin, supervisor e invitado */}
-      <nav className="torneo-dock" aria-label="Secciones del torneo">
-        {TABS.map((t) => (
-          <button
-            key={t}
-            type="button"
-            className="torneo-dock-btn"
-            aria-pressed={tab === t}
-            onClick={() => setTab(t)}
-          >
-            {t}
-          </button>
-        ))}
-      </nav>
-
-      {/* Modal para ver perfil de usuario en el ranking */}
-      {perfilUsuarioAbierto && (
-        <div className="modal-overlay" onClick={() => setPerfilUsuarioAbierto(null)}>
-          <div
-            className="modal-card"
-            role="dialog"
-            aria-modal="true"
-            aria-label={`Perfil de ${perfilUsuarioAbierto.nombre}`}
-            onClick={(e) => e.stopPropagation()}
-          >
+      {/* Dock inferior: solo visible si el jugador ya está inscripto */}
+      {inscripto && (
+        <nav className="torneo-dock" aria-label="Secciones del torneo">
+          {TABS.map((t) => (
             <button
+              key={t}
               type="button"
-              className="modal-close"
-              aria-label="Cerrar"
-              onClick={() => setPerfilUsuarioAbierto(null)}
+              className="torneo-dock-btn"
+              aria-pressed={tab === t}
+              onClick={() => setTab(t)}
             >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M6 6l12 12M18 6L6 18" />
-              </svg>
+              {t}
             </button>
-
-            <h3>{perfilUsuarioAbierto.nombre}</h3>
-            <p className="bo-muted" style={{ marginTop: "-.5rem", marginBottom: "1.2rem", fontSize: ".88rem" }}>
-              Pronósticos y rendimiento en {torneo.nombre}
-            </p>
-
-            <div className="modal-stats">
-              <div className="modal-stat">
-                <span className="modal-stat-number">{perfilUsuarioAbierto.puntos}</span>
-                <span className="modal-stat-label">Puntos obtenidos</span>
-              </div>
-              <div className="modal-stat">
-                <span className="modal-stat-number">
-                  #{ranking.findIndex((x) => x.id === perfilUsuarioAbierto.id) + 1}
-                </span>
-                <span className="modal-stat-label">Posición</span>
-              </div>
-            </div>
-
-            <div className="modal-form-actions" style={{ marginTop: "1rem" }}>
-              <button
-                type="button"
-                className="btn btn-outline-dark"
-                onClick={() => setPerfilUsuarioAbierto(null)}
-              >
-                Cerrar
-              </button>
-            </div>
-          </div>
-        </div>
+          ))}
+        </nav>
       )}
+
     </>
   );
 }

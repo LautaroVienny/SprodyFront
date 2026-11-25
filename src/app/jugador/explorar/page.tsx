@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import JugadorHeader from "@/components/JugadorHeader";
 import TorneoCard from "@/components/TorneoCard";
@@ -8,46 +8,66 @@ import Paginacion from "@/components/Paginacion";
 import { CloseIcon, SearchIcon } from "@/components/BackofficeIcons";
 import type { Torneo } from "@/data/torneos";
 import { useAccesoJugador } from "@/lib/jugador-auth";
-import {
-  estaInscripto,
-  inscribirEnTorneo,
-  nombreEquipo,
-  partidosDe,
-  torneosDisponibles,
-} from "@/data/jugador";
+import { apiListarTorneos, apiUnirseTorneo } from "@/lib/api";
+import type { TorneoCardResponse } from "@/lib/types/torneos";
 
 export default function ExplorarTorneosPage() {
   const router = useRouter();
   const acceso = useAccesoJugador();
+    const [torneos, setTorneos] = useState<TorneoCardResponse[]>([]);
+  const [misTorneosIds, setMisTorneosIds] = useState<string[]>([]);
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [busqueda, setBusqueda] = useState("");
   const [ciudadSeleccionada, setCiudadSeleccionada] = useState("Todas");
   const [paginaActual, setPaginaActual] = useState(1);
   const TORNEOS_POR_PAGINA = 12;
   const [torneoAbierto, setTorneoAbierto] = useState<Torneo | null>(null);
   const [toastMensaje, setToastMensaje] = useState<string | null>(null);
-  const [, setVersionInscripciones] = useState(0);
 
-  const torneos = torneosDisponibles();
+  useEffect(() => {
+    async function cargar() {
+      try {
+        setCargando(true);
+        setError(null);
+        // Pedimos torneos públicos y además mis torneos para saber si ya estoy inscripto
+        const [resPublicos, resMios] = await Promise.all([
+          apiListarTorneos({ tipo: "publico", limit: 50 }),
+          apiListarTorneos({ soloMisTorneos: true, limit: 50 }).catch(() => ({ data: [] })),
+        ]);
+        setTorneos(resPublicos.data);
+        setMisTorneosIds(resMios.data.map((t) => t.id));
+      } catch (err: any) {
+        setError(err.message || "Error al cargar los torneos");
+      } finally {
+        setCargando(false);
+      }
+    }
+    cargar();
+  }, []);
 
   const ciudadesDisponibles = useMemo(() => {
     const set = new Set<string>();
     torneos.forEach((t) => {
-      if (t.ciudad) set.add(t.ciudad);
+      if (t.ciudad && t.ciudad.trim()) set.add(t.ciudad.trim());
     });
-    return ["Todas", ...Array.from(set).sort((a, b) => a.localeCompare(b))];
+    return ["Todas", ...Array.from(set).sort((a, b) => a.localeCompare(b, "es"))];
   }, [torneos]);
 
   const visibles = useMemo(() => {
     const texto = busqueda.trim().toLowerCase();
     return torneos.filter((t) => {
-      const coincideTexto =
-        texto === "" ||
-        t.nombre.toLowerCase().includes(texto) ||
-        t.deporte.toLowerCase().includes(texto) ||
-        (t.ciudad && t.ciudad.toLowerCase().includes(texto));
-      const coincideCiudad =
-        ciudadSeleccionada === "Todas" || t.ciudad === ciudadSeleccionada;
-      return coincideTexto && coincideCiudad;
+      if (ciudadSeleccionada !== "Todas" && t.ciudad !== ciudadSeleccionada) {
+        return false;
+      }
+      if (texto !== "") {
+        return (
+          t.nombre.toLowerCase().includes(texto) ||
+          t.deporteNombre.toLowerCase().includes(texto) ||
+          (t.ciudad && t.ciudad.toLowerCase().includes(texto))
+        );
+      }
+      return true;
     });
   }, [busqueda, ciudadSeleccionada, torneos]);
 
@@ -57,18 +77,19 @@ export default function ExplorarTorneosPage() {
     return visibles.slice(inicio, inicio + TORNEOS_POR_PAGINA);
   }, [visibles, paginaActual]);
 
-  function inscribirme(t: Torneo) {
-    inscribirEnTorneo(t.id);
-    setVersionInscripciones((v) => v + 1);
-    setTorneoAbierto(null);
-    setToastMensaje(`¡Te inscribiste correctamente a ${t.nombre}!`);
-    setTimeout(() => {
-      setToastMensaje(null);
-    }, 3000);
+    async function inscribirme(t: Torneo) {
+    try {
+      await apiUnirseTorneo(t.id);
+      setMisTorneosIds((prev) => [...prev, t.id]);
+      setTorneoAbierto(null);
+      setToastMensaje(`¡Te inscribiste correctamente a ${t.nombre}!`);
+      setTimeout(() => setToastMensaje(null), 3000);
+    } catch (err: any) {
+      alert(err.message || "Error al inscribirse al torneo");
+    }
   }
 
-  const proximos = torneoAbierto ? partidosDe(torneoAbierto).filter((p) => !p.jugado) : [];
-  const yaInscripto = torneoAbierto ? estaInscripto(torneoAbierto.id) : false;
+  const yaInscripto = torneoAbierto ? misTorneosIds.includes(torneoAbierto.id) : false;
 
   if (acceso.estado !== "ok") return null;
 
@@ -119,18 +140,37 @@ export default function ExplorarTorneosPage() {
           </div>
         </div>
 
-        {visibles.length > 0 ? (
+                {cargando ? (
+          <p className="bo-empty-note">Cargando torneos disponibles...</p>
+        ) : error ? (
+          <p className="bo-empty-note" style={{ color: "#c83b31" }}>{error}</p>
+        ) : visibles.length > 0 ? (
           <>
             <div className="jg-card-grid">
-              {torneosPaginados.map((t) => (
-                <TorneoCard
-                  key={t.id}
-                  torneo={t}
-                  onClick={() => setTorneoAbierto(t)}
-                  destacado={estaInscripto(t.id) ? "✓ Inscripto" : undefined}
-                  ocultarFavorito={true}
-                />
-              ))}
+              {torneosPaginados.map((t) => {
+                const adaptado: Torneo = {
+                  id: t.id,
+                  nombre: t.nombre,
+                  deporte: t.deporteNombre,
+                  estado: "En curso",
+                  publico: true,
+                  jugadores: t.cantidadParticipantes,
+                  pozo: "$0",
+                  ciudad: t.ciudad || undefined,
+                  direccion: t.complejo || undefined,
+                  partidosPendientes: [],
+                  equipos: [],
+                };
+                return (
+                  <TorneoCard
+                    key={t.id}
+                    torneo={adaptado}
+                    onClick={() => setTorneoAbierto(adaptado)}
+                    destacado={misTorneosIds.includes(t.id) ? "✓ Inscripto" : undefined}
+                    ocultarFavorito={true}
+                  />
+                );
+              })}
             </div>
 
             <Paginacion
@@ -204,19 +244,7 @@ export default function ExplorarTorneosPage() {
             )}
 
             <h4>Partidos confirmados</h4>
-            {proximos.length > 0 ? (
-              <ul className="modal-player-list">
-                {proximos.map((p) => (
-                  <li key={p.id}>
-                    {nombreEquipo(torneoAbierto, p.equipoLocalId)} <strong>vs</strong>{" "}
-                    {nombreEquipo(torneoAbierto, p.equipoVisitanteId)}
-                    <span className="bo-muted"> · {p.fecha} {p.hora}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="bo-empty-note">Todavía no hay partidos confirmados.</p>
-            )}
+            <p className="bo-empty-note">Los partidos se publican en el fixture al iniciar el torneo.</p>
 
             <div className="bo-modal-actions">
               {yaInscripto ? (

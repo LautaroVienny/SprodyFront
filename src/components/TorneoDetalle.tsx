@@ -11,7 +11,8 @@ import InscripcionesPendientes from "@/components/InscripcionesPendientes";
 import { calcularTablaPosiciones } from "@/lib/posiciones";
 import { pillVisibilidad } from "@/lib/estado-torneo";
 import Paginacion from "@/components/Paginacion";
-import { apiListarSupervisores, apiAsignarSupervisor, apiQuitarSupervisor } from "@/lib/api";
+import { apiListarSupervisores, apiAsignarSupervisor, apiQuitarSupervisor, apiListarPosiciones} from "@/lib/api";
+import type { StandingItem } from "@/lib/types/torneos";
 import { sanitizarMarcador } from "@/lib/validaciones";
 
 const DIAS_SEMANA = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
@@ -397,23 +398,33 @@ export default function TorneoDetalle({ id }: { id: string }) {
 
   // Ranking de predicciones
   const cantidadGanadores: 1 | 2 | 3 = torneo?.cantidadGanadores ?? 3;
-  const [rankingPredicciones] = useState<UsuarioPrediccion[]>(PREDICCIONES_MOCK);
-  const [perfilUsuarioAbierto, setPerfilUsuarioAbierto] = useState<UsuarioPrediccion | null>(null);
+  const [posiciones, setPosiciones] = useState<StandingItem[]>([]);
+  const [cargandoPosiciones, setCargandoPosiciones] = useState(false);
   const [busquedaRanking, setBusquedaRanking] = useState("");
   const [paginaRanking, setPaginaRanking] = useState(1);
   const FILAS_RANKING_POR_PAGINA = 15;
 
-  const rankingFiltrado = useMemo(() => {
-    const texto = busquedaRanking.trim().toLowerCase();
-    if (!texto) return rankingPredicciones;
-    return rankingPredicciones.filter((u) => u.nombre.toLowerCase().includes(texto));
-  }, [rankingPredicciones, busquedaRanking]);
+  useEffect(() => {
+    if (tab !== "Ranking de predicciones") return;
+    async function cargarPosiciones() {
+      try {
+        setCargandoPosiciones(true);
+        const res = await apiListarPosiciones(id, {
+          page: paginaRanking,
+          limit: FILAS_RANKING_POR_PAGINA,
+          busqueda: busquedaRanking.trim().length >= 3 ? busquedaRanking.trim() : undefined,
+        });
+        setPosiciones(res.data);
+      } catch (err) {
+        console.error("Error al cargar ranking:", err);
+      } finally {
+        setCargandoPosiciones(false);
+      }
+    }
+    cargarPosiciones();
+  }, [id, tab, paginaRanking, busquedaRanking]);
 
-  const totalPaginasRanking = Math.ceil(rankingFiltrado.length / FILAS_RANKING_POR_PAGINA) || 1;
-  const rankingPaginado = useMemo(() => {
-    const inicio = (paginaRanking - 1) * FILAS_RANKING_POR_PAGINA;
-    return rankingFiltrado.slice(inicio, inicio + FILAS_RANKING_POR_PAGINA);
-  }, [rankingFiltrado, paginaRanking]);
+  const totalPaginasRanking = Math.ceil(posiciones.length / FILAS_RANKING_POR_PAGINA) || 1;
 
   // Modal de "Nuevo equipo" / "Editar equipo" (comparten el mismo formulario).
   const [modoFormulario, setModoFormulario] = useState<"nuevo" | "editar" | null>(null);
@@ -1529,54 +1540,57 @@ export default function TorneoDetalle({ id }: { id: string }) {
                     <th aria-hidden="true" style={{ textAlign: "right" }}></th>
                   </tr>
                 </thead>
-                <tbody>
-                  {rankingPaginado.map((u) => {
-                    const puesto = rankingPredicciones.findIndex((x) => x.id === u.id) + 1;
-                    const tienePremio = puesto <= cantidadGanadores;
-                    const estrellaClase =
-                      puesto === 1
-                        ? "bo-star-gold"
-                        : puesto === 2
-                        ? "bo-star-silver"
-                        : "bo-star-bronze";
-
-                    return (
-                      <tr key={u.id}>
-                        <td style={{ textAlign: "center", fontWeight: 700, color: "var(--suave-claro)" }}>
-                          {puesto}
-                        </td>
-                        <td style={{ fontWeight: 600 }}>{u.nombre}</td>
-                        <td style={{ textAlign: "center", fontWeight: 800 }}>{u.puntos}</td>
-                        <td style={{ textAlign: "center" }}>
-                          {tienePremio ? (
-                            <span className="bo-premio-badge">
-                              Premio
-                              <span className={`bo-premio-star ${estrellaClase}`}>
-                                <StarAwardIcon />
-                              </span>
-                            </span>
-                          ) : (
-                            <span className="bo-muted">-</span>
-                          )}
-                        </td>
-                        <td className="bo-table-action">
-                          <button
-                            type="button"
-                            className="bo-btn-perfil"
-                            onClick={() => setPerfilUsuarioAbierto(u)}
-                          >
-                            Ver perfil
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                  {rankingFiltrado.length === 0 && (
+                                <tbody>
+                  {cargandoPosiciones ? (
                     <tr>
                       <td colSpan={5} className="bo-table-empty">
-                        No se encontraron participantes con esa búsqueda.
+                        Cargando ranking...
                       </td>
                     </tr>
+                  ) : (
+                    <>
+                      {posiciones.map((u) => {
+                        const nombreCompleto = u.usuario.apellido
+                          ? `${u.usuario.nombre} ${u.usuario.apellido}`
+                          : u.usuario.nombre;
+
+                        return (
+                          <tr
+                            key={u.usuario.id}
+                            className={`ranking-row ${u.recibePremio ? "ranking-row-top3" : ""}`}
+                          >
+                            <td className="ranking-col-puesto">
+                              <span className="puesto-numero">#{u.posicion}</span>
+                              {u.posicion === 1 && <span className="puesto-medalla">🥇</span>}
+                              {u.posicion === 2 && <span className="puesto-medalla">🥈</span>}
+                              {u.posicion === 3 && <span className="puesto-medalla">🥉</span>}
+                            </td>
+                            <td>
+                              <div style={{ display: "flex", alignItems: "center", gap: ".4rem" }}>
+                                <strong style={{ color: "var(--carbon)" }}>{nombreCompleto}</strong>
+                                {u.recibePremio && (
+                                  <span className="bo-pill bo-pill-lima" style={{ fontSize: ".68rem", padding: ".15rem .45rem" }}>
+                                    Premio
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            <td style={{ fontWeight: 800, color: "var(--carbon)", fontSize: ".95rem" }}>{u.puntos}</td>
+                            <td className="bo-muted">{u.aciertosExactos}</td>
+                            <td className="bo-muted">{u.aciertosGanador}</td>
+                          </tr>
+                        );
+                      })}
+                      {posiciones.length === 0 && (
+                        <tr>
+                          <td colSpan={5} className="bo-table-empty">
+                            {busquedaRanking.trim() !== ""
+                              ? "No se encontraron jugadores con esa búsqueda."
+                              : "Todavía no hay jugadores en el ranking."}
+                          </td>
+                        </tr>
+                      )}
+                    </>
                   )}
                 </tbody>
               </table>
@@ -1585,7 +1599,7 @@ export default function TorneoDetalle({ id }: { id: string }) {
             <Paginacion
               paginaActual={paginaRanking}
               totalPaginas={totalPaginasRanking}
-              totalElementos={rankingFiltrado.length}
+              totalElementos={posiciones.length}
               porPagina={FILAS_RANKING_POR_PAGINA}
               onCambiarPagina={(pag) => setPaginaRanking(pag)}
             />
@@ -1948,57 +1962,6 @@ export default function TorneoDetalle({ id }: { id: string }) {
                 </div>
               </div>
             )}
-          </div>
-        </div>
-      )}
-
-      {perfilUsuarioAbierto && (
-        <div className="modal-overlay" onClick={() => setPerfilUsuarioAbierto(null)}>
-          <div
-            className="modal-card"
-            role="dialog"
-            aria-modal="true"
-            aria-label={`Perfil de ${perfilUsuarioAbierto.nombre}`}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              type="button"
-              className="modal-close"
-              aria-label="Cerrar"
-              onClick={() => setPerfilUsuarioAbierto(null)}
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M6 6l12 12M18 6L6 18" />
-              </svg>
-            </button>
-
-            <h3>{perfilUsuarioAbierto.nombre}</h3>
-            <p className="bo-muted" style={{ marginTop: "-.5rem", marginBottom: "1.2rem", fontSize: ".88rem" }}>
-              Pronósticos y rendimiento en {torneo.nombre}
-            </p>
-
-            <div className="modal-stats">
-              <div className="modal-stat">
-                <span className="modal-stat-number">{perfilUsuarioAbierto.puntos}</span>
-                <span className="modal-stat-label">Puntos obtenidos</span>
-              </div>
-              <div className="modal-stat">
-                <span className="modal-stat-number">
-                  #{rankingPredicciones.findIndex((x) => x.id === perfilUsuarioAbierto.id) + 1}
-                </span>
-                <span className="modal-stat-label">Posición</span>
-              </div>
-            </div>
-
-            <div className="modal-form-actions" style={{ marginTop: "1rem" }}>
-              <button
-                type="button"
-                className="btn btn-outline-dark"
-                onClick={() => setPerfilUsuarioAbierto(null)}
-              >
-                Cerrar
-              </button>
-            </div>
           </div>
         </div>
       )}

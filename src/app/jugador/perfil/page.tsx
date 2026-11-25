@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from "react"; 
 import JugadorHeader from "@/components/JugadorHeader";
-import TorneoCard from "@/components/TorneoCard";
 import { useAccesoJugador } from "@/lib/jugador-auth";
 import { 
   apiGetMe, 
@@ -29,26 +28,7 @@ export default function MiPerfilPage() {
   const acceso = useAccesoJugador();
   const torneosBase = torneosInscriptos();
   const pronosticos = getPronosticos();
-  const [versionFavoritos, setVersionFavoritos] = useState(0);
-
-  // Reordenar para que los torneos favoritos aparezcan primero en el perfil
-  const torneos = useMemo(() => {
-    return [...torneosBase].sort((a, b) => {
-      const favA = esFavorito(a.id) ? 1 : 0;
-      const favB = esFavorito(b.id) ? 1 : 0;
-      return favB - favA;
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [torneosBase, versionFavoritos]);
-
-  // Escuchar si se cambia un favorito en otra pestaña/componente
-  useEffect(() => {
-    function onCambio() {
-      setVersionFavoritos((v) => v + 1);
-    }
-    window.addEventListener("sprody:favoritos-cambio", onCambio);
-    return () => window.removeEventListener("sprody:favoritos-cambio", onCambio);
-  }, []);
+  const torneos = torneosBase;
 
   // Estado para el usuario real traído del backend
   const [usuario, setUsuario] = useState<UsuarioResponse | null>(null);
@@ -297,23 +277,6 @@ export default function MiPerfilPage() {
           </div>
         </div>
 
-        <section>
-          <h2 className="jg-section-title">Torneos inscriptos</h2>
-          {torneos.length > 0 ? (
-            <div className="jg-card-grid">
-              {torneos.map((t) => (
-                <TorneoCard
-                  key={t.id}
-                  torneo={t}
-                  href={`/jugador/torneos/${t.id}`}
-                  onToggleFavorito={() => setVersionFavoritos((v) => v + 1)}
-                />
-              ))}
-            </div>
-          ) : (
-            <p className="bo-empty-note">Todavía no te inscribiste a ningún torneo.</p>
-          )}
-        </section>
 
         <section className="bo-card">
           <h2>Apuestas ganadas</h2>
