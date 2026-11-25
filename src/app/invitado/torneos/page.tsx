@@ -1,42 +1,64 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import GuestHeader from "@/components/GuestHeader";
 import TorneoCard from "@/components/TorneoCard";
 import Paginacion from "@/components/Paginacion";
-import { TORNEOS, esVisibleParaInvitados } from "@/data/torneos";
+import { apiListarTorneos } from "@/lib/api";
+import type { TorneoCardResponse } from "@/lib/types/torneos";
+import type { Torneo } from "@/data/torneos";
 
-export default function TorneosInvitadoPage() {
+export default function InvitadoTorneosPage() {
+  const [torneos, setTorneos] = useState<TorneoCardResponse[]>([]);
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [ciudadSeleccionada, setCiudadSeleccionada] = useState<string>("Todas");
   const [busqueda, setBusqueda] = useState("");
-  const [ciudadSeleccionada, setCiudadSeleccionada] = useState("Todas");
   const [paginaActual, setPaginaActual] = useState(1);
   const TORNEOS_POR_PAGINA = 12;
 
-  // Lista de ciudades disponibles entre los torneos visibles para invitados
-  const ciudadesDisponibles = useMemo(() => {
-    const set = new Set<string>();
-    TORNEOS.filter(esVisibleParaInvitados).forEach((t) => {
-      if (t.ciudad) set.add(t.ciudad);
-    });
-    return ["Todas", ...Array.from(set).sort((a, b) => a.localeCompare(b))];
+  useEffect(() => {
+    async function cargarTorneosPublicos() {
+      try {
+        setCargando(true);
+        setError(null);
+        const res = await apiListarTorneos({ tipo: "publico", limit: 50 });
+        setTorneos(res.data);
+      } catch (err: any) {
+        setError(err.message || "Error al cargar torneos");
+      } finally {
+        setCargando(false);
+      }
+    }
+    cargarTorneosPublicos();
   }, []);
 
-  // Un invitado solo ve torneos públicos que ya arrancaron o ya terminaron
-  // (los "Próximos" todavía no tienen equipos ni fixture para mostrar).
-  const visibles = useMemo(() => {
-    const texto = busqueda.trim().toLowerCase();
-    return TORNEOS.filter((t) => {
-      if (!esVisibleParaInvitados(t)) return false;
-      const coincideTexto =
-        texto === "" ||
-        t.nombre.toLowerCase().includes(texto) ||
-        t.deporte.toLowerCase().includes(texto) ||
-        (t.ciudad && t.ciudad.toLowerCase().includes(texto));
-      const coincideCiudad =
-        ciudadSeleccionada === "Todas" || t.ciudad === ciudadSeleccionada;
-      return coincideTexto && coincideCiudad;
+  // Ciudades únicas disponibles
+  const ciudadesDisponibles = useMemo(() => {
+    const setCiudades = new Set<string>();
+    torneos.forEach((t) => {
+      if (t.ciudad && t.ciudad.trim()) setCiudades.add(t.ciudad.trim());
     });
-  }, [busqueda, ciudadSeleccionada]);
+    return ["Todas", ...Array.from(setCiudades).sort((a, b) => a.localeCompare(b, "es"))];
+  }, [torneos]);
+
+  // Filtrado local por ciudad y texto de búsqueda
+  const visibles = useMemo(() => {
+    return torneos.filter((t) => {
+      if (ciudadSeleccionada !== "Todas" && t.ciudad !== ciudadSeleccionada) {
+        return false;
+      }
+      if (busqueda.trim() !== "") {
+        const q = busqueda.toLowerCase();
+        return (
+          t.nombre.toLowerCase().includes(q) ||
+          t.deporteNombre.toLowerCase().includes(q) ||
+          (t.ciudad && t.ciudad.toLowerCase().includes(q))
+        );
+      }
+      return true;
+    });
+  }, [torneos, ciudadSeleccionada, busqueda]);
 
   const totalPaginas = Math.ceil(visibles.length / TORNEOS_POR_PAGINA) || 1;
   const torneosPaginados = useMemo(() => {
@@ -94,20 +116,48 @@ export default function TorneosInvitadoPage() {
           </div>
         </div>
 
-        {visibles.length > 0 ? (
+                {cargando ? (
+          <section className="bo-card">
+            <p className="bo-empty-note" style={{ padding: "1rem 0" }}>
+              Cargando torneos públicos...
+            </p>
+          </section>
+        ) : error ? (
+          <section className="bo-card">
+            <p className="bo-empty-note" style={{ padding: "1rem 0", color: "#c83b31" }}>
+              {error}
+            </p>
+          </section>
+        ) : visibles.length > 0 ? (
           <>
             <div className="jg-card-grid">
-              {torneosPaginados.map((t) => (
-                <TorneoCard
-                  key={t.id}
-                  torneo={t}
-                  href={`/invitado/torneos/${t.id}`}
-                  ocultarPago
-                  ocultarFavorito
-                  ocultarPozo
-                  ocultarCierre
-                />
-              ))}
+              {torneosPaginados.map((t) => {
+                const torneoAdaptado: Torneo = {
+                  id: t.id,
+                  nombre: t.nombre,
+                  deporte: t.deporteNombre,
+                  estado: "En curso",
+                  publico: true,
+                  jugadores: t.cantidadParticipantes,
+                  pozo: "$0",
+                  ciudad: t.ciudad || undefined,
+                  direccion: t.complejo || undefined,
+                  partidosPendientes: [],
+                  equipos: [],
+                };
+
+                return (
+                  <TorneoCard
+                    key={t.id}
+                    torneo={torneoAdaptado}
+                    href={`/invitado/torneos/${t.id}`}
+                    ocultarPago
+                    ocultarFavorito
+                    ocultarPozo
+                    ocultarCierre
+                  />
+                );
+              })}
             </div>
 
             <Paginacion
@@ -121,7 +171,7 @@ export default function TorneosInvitadoPage() {
         ) : (
           <section className="bo-card">
             <p className="bo-empty-note" style={{ padding: "1rem 0" }}>
-              No hay torneos públicos que coincidan con la búsqueda o ciudad seleccionada.
+              No hay torneos públicos que coincidan con la búsqueda o filtro seleccionado.
             </p>
           </section>
         )}

@@ -418,6 +418,7 @@ export default function TorneoDetalle({ id }: { id: string }) {
   // Modal de "Nuevo equipo" / "Editar equipo" (comparten el mismo formulario).
   const [modoFormulario, setModoFormulario] = useState<"nuevo" | "editar" | null>(null);
   const [equipoEditandoId, setEquipoEditandoId] = useState<string | null>(null);
+  const [equipoAEliminar, setEquipoAEliminar] = useState<Equipo | null>(null);
 
   const [nombreEquipo, setNombreEquipo] = useState("");
   const [escudoPreview, setEscudoPreview] = useState<string | undefined>(undefined);
@@ -462,6 +463,25 @@ export default function TorneoDetalle({ id }: { id: string }) {
     setModoFormulario(null);
     setEquipoEditandoId(null);
     resetFormularioEquipo();
+  }
+
+  function confirmarEliminarEquipo() {
+    if (!equipoAEliminar) return;
+    const tienePartidos = fixture.some((f) =>
+      f.partidos.some(
+        (p) => p.equipoLocalId === equipoAEliminar.id || p.equipoVisitanteId === equipoAEliminar.id
+      )
+    );
+    if (tienePartidos) {
+      alert("No se puede eliminar el equipo porque ya tiene partidos asignados en el fixture.");
+      setEquipoAEliminar(null);
+      return;
+    }
+
+    setEquipos((prev) => prev.filter((eq) => eq.id !== equipoAEliminar.id));
+    // TODO: conectar con el backend real cuando esté disponible DELETE /torneos/:id/equipos/:equipoId
+    setToastMensaje(`Equipo "${equipoAEliminar.nombre}" eliminado`);
+    setEquipoAEliminar(null);
   }
 
   function handleEscudoChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -803,6 +823,15 @@ export default function TorneoDetalle({ id }: { id: string }) {
                             onClick={() => setEquipoAbierto(eq)}
                           >
                             Ver equipo
+                          </button>
+                          <button
+                            type="button"
+                            className="bo-icon-btn bo-icon-btn-danger"
+                            aria-label={`Eliminar equipo ${eq.nombre}`}
+                            title="Eliminar equipo"
+                            onClick={() => setEquipoAEliminar(eq)}
+                          >
+                            <TrashIcon />
                           </button>
                         </div>
                       </td>
@@ -1968,6 +1997,51 @@ export default function TorneoDetalle({ id }: { id: string }) {
                 onClick={() => setPerfilUsuarioAbierto(null)}
               >
                 Cerrar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: confirmar eliminación de equipo */}
+      {equipoAEliminar && (
+        <div className="modal-overlay" onClick={() => setEquipoAEliminar(null)}>
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Eliminar equipo"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              className="modal-close"
+              aria-label="Cerrar"
+              onClick={() => setEquipoAEliminar(null)}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+            <h3>Eliminar equipo</h3>
+            <p>
+              ¿Estás seguro de que querés eliminar el equipo <strong>{equipoAEliminar.nombre}</strong> de este
+              torneo? Esta acción no se puede deshacer.
+            </p>
+            <div className="modal-form-actions">
+              <button
+                type="button"
+                className="btn btn-outline-dark"
+                onClick={() => setEquipoAEliminar(null)}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger"
+                onClick={confirmarEliminarEquipo}
+              >
+                Eliminar
               </button>
             </div>
           </div>

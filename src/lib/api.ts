@@ -12,7 +12,8 @@ import {
 
 import { CrearTorneoPayload, TorneoCreadoResponse, GenerarInvitacionResponse, 
   ResolverInvitacionResponse, ActualizarTorneoPayload, AsignarSupervisorPayload, 
-  SupervisorTorneoResponse, RespuestaUnirseTorneo, SolicitudIngresoResponse} from "./types/torneos";
+  SupervisorTorneoResponse, RespuestaUnirseTorneo, SolicitudIngresoResponse,
+  ListarTorneosParams, TorneosPageResponse} from "./types/torneos";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
 
@@ -336,4 +337,29 @@ export async function apiQuitarSupervisor(torneoId: string, usuarioId: string): 
     const data = await res.json().catch(() => ({}));
     throw new Error(data.message || "Error al quitar el supervisor");
   }
+}
+
+// Listar torneos (grilla paginada)
+export async function apiListarTorneos(params?: ListarTorneosParams): Promise<TorneosPageResponse> {
+  const query = new URLSearchParams();
+  if (params?.page) query.append("page", String(params.page));
+  if (params?.limit) query.append("limit", String(params.limit));
+  if (params?.busqueda) query.append("busqueda", params.busqueda);
+  if (params?.deporteId) query.append("deporteId", params.deporteId);
+  if (params?.tipo) query.append("tipo", params.tipo);
+  if (params?.soloMisTorneos) query.append("soloMisTorneos", "true");
+  if (params?.todos) query.append("todos", "true");
+
+  const qs = query.toString();
+  const url = `${API_URL}/torneos${qs ? `?${qs}` : ""}`;
+
+  const res = await fetch(url, {
+    method: "GET",
+    credentials: "include",
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.message || "Error al obtener los torneos");
+  }
+  return data;
 }

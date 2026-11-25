@@ -79,3 +79,44 @@ export interface SupervisorTorneoResponse {
 export interface AsignarSupervisorPayload {
   usuarioId: string;
 }
+
+export interface ListarTorneosParams {
+  page?: number;
+  limit?: number;
+  busqueda?: string;
+  deporteId?: string;
+  tipo?: "publico" | "privado";
+  soloMisTorneos?: boolean;
+  todos?: boolean;
+}
+
+export interface TorneoCardResponse {
+  id: string;
+  nombre: string;
+  deporteId?: string;
+  deporteNombre: string;
+  visibilidad: "publico" | "privado";
+  cantidadParticipantes: number;
+  organizadorId?: string;
+  plantillaId?: string | null;
+  cantidadRondas?: number;
+  formato?: string;
+  descripcion?: string | null;
+  ciudad?: string | null;
+  complejo?: string | null;
+  fechaLimitePronosticos?: string | null;
+  criterioDesempate?: string;
+  puestosConPremio?: number;
+}
+
+export interface TorneoPaginationMeta {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface TorneosPageResponse {
+  data: TorneoCardResponse[];
+  meta: TorneoPaginationMeta;
+}
