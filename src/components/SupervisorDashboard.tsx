@@ -1,22 +1,41 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { torneosDeSupervisor, useAccesoSupervisor } from "@/lib/supervisor";
+import { useAccesoSupervisor } from "@/lib/supervisor";
 import { pillClase, pillVisibilidad } from "@/lib/estado-torneo";
+import { apiListarTorneos } from "@/lib/api";
+import type { TorneoCardResponse } from "@/lib/types/torneos";
 
 
 export default function SupervisorDashboard() {
   const router = useRouter();
   const acceso = useAccesoSupervisor();
+  const [torneos, setTorneos] = useState<TorneoCardResponse[]>([]);
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    async function cargarTorneos() {
+      try {
+        setCargando(true);
+        setError(null);
+        const res = await apiListarTorneos({ soloMisTorneos: true, limit: 50 });
+        setTorneos(res.data);
+      } catch (err: any) {
+        setError(err.message || "Error al cargar los torneos");
+      } finally {
+        setCargando(false);
+      }
+    }
+    cargarTorneos();
+  }, []);
 
   if (acceso.estado !== "ok") return null;
 
-  const misTorneos = torneosDeSupervisor(acceso.supervisor);
-  const torneosActivos = misTorneos.filter((t) => t.estado === "En curso").length;
-  const partidosPendientes = misTorneos.flatMap((t) =>
-    t.partidosPendientes.map((p) => ({ torneoId: t.id, torneoNombre: t.nombre, ...p }))
-  );
+  const torneosActivos = torneos.length;
+  const partidosPendientes: Array<{ torneoId: string; torneoNombre: string; partido: string; fecha: string }> = [];
 
   function irATorneo(id: string, tab?: string) {
     router.push(tab ? `/supervisor/torneos/${id}?tab=${tab}` : `/supervisor/torneos/${id}`);
@@ -89,29 +108,45 @@ export default function SupervisorDashboard() {
                 <th>Jugadores</th>
               </tr>
             </thead>
-            <tbody>
-              {misTorneos.map((t) => {
-                const vis = pillVisibilidad(t.publico);
-                return (
-                  <tr key={t.id} className="bo-row-clickable" onClick={() => irATorneo(t.id)}>
-                    <td>{t.nombre}</td>
-                    <td>{t.deporte}</td>
-                    <td>
-                      <span className={vis.clase}>{vis.texto}</span>
-                    </td>
-                    <td>
-                      <span className={pillClase(t.estado)}>{t.estado}</span>
-                    </td>
-                    <td>{t.jugadores}</td>
-                  </tr>
-                );
-              })}
-              {misTorneos.length === 0 && (
+                        <tbody>
+              {cargando ? (
                 <tr>
                   <td colSpan={5} className="bo-table-empty">
-                    Todavía no tenés torneos asignados.
+                    Cargando torneos...
                   </td>
                 </tr>
+              ) : error ? (
+                <tr>
+                  <td colSpan={5} className="bo-table-empty" style={{ color: "#c83b31" }}>
+                    {error}
+                  </td>
+                </tr>
+              ) : (
+                <>
+                  {torneos.map((t) => {
+                    const vis = pillVisibilidad(t.visibilidad === "publico");
+                    return (
+                      <tr key={t.id} className="bo-row-clickable" onClick={() => irATorneo(t.id)}>
+                        <td>{t.nombre}</td>
+                        <td>{t.deporteNombre}</td>
+                        <td>
+                          <span className={vis.clase}>{vis.texto}</span>
+                        </td>
+                        <td>
+                          <span className={pillClase("En curso")}>En curso</span>
+                        </td>
+                        <td>{t.cantidadParticipantes}</td>
+                      </tr>
+                    );
+                  })}
+                  {torneos.length === 0 && (
+                    <tr>
+                      <td colSpan={5} className="bo-table-empty">
+                        Todavía no tenés torneos asignados.
+                      </td>
+                    </tr>
+                  )}
+                </>
               )}
             </tbody>
           </table>

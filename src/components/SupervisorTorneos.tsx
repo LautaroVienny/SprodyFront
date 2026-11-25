@@ -1,27 +1,24 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { torneosDeSupervisor, useAccesoSupervisor } from "@/lib/supervisor";
+import { useAccesoSupervisor } from "@/lib/supervisor";
 import { pillClase, pillVisibilidad } from "@/lib/estado-torneo";
 import Paginacion from "@/components/Paginacion";
-import type { Torneo } from "@/data/torneos";
+import { apiListarTorneos } from "@/lib/api";
+import type { TorneoCardResponse } from "@/lib/types/torneos";
 
 type Filtro = "Todos" | "Activos" | "Próximos" | "Finalizados";
 
 const filtros: Filtro[] = ["Todos", "Activos", "Próximos", "Finalizados"];
 
-function coincideFiltro(torneo: Torneo, filtro: Filtro) {
-  if (filtro === "Todos") return true;
-  if (filtro === "Activos") return torneo.estado === "En curso";
-  if (filtro === "Próximos") return torneo.estado === "Próximo";
-  return torneo.estado === "Finalizado";
-}
-
 
 export default function SupervisorTorneos() {
   const router = useRouter();
   const acceso = useAccesoSupervisor();
+  const [torneos, setTorneos] = useState<TorneoCardResponse[]>([]);
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [filtro, setFiltro] = useState<Filtro>("Todos");
   const [busqueda, setBusqueda] = useState("");
   const [paginaActual, setPaginaActual] = useState(1);
@@ -29,13 +26,31 @@ export default function SupervisorTorneos() {
 
   const supervisor = acceso.estado === "ok" ? acceso.supervisor : null;
 
+    useEffect(() => {
+    async function cargarTorneos() {
+      try {
+        setCargando(true);
+        setError(null);
+        const res = await apiListarTorneos({ soloMisTorneos: true, limit: 50 });
+        setTorneos(res.data);
+      } catch (err: any) {
+        setError(err.message || "Error al cargar los torneos");
+      } finally {
+        setCargando(false);
+      }
+    }
+    cargarTorneos();
+  }, []);
+
   const visibles = useMemo(() => {
-    if (!supervisor) return [];
     const texto = busqueda.trim().toLowerCase();
-    return torneosDeSupervisor(supervisor).filter(
-      (t) => coincideFiltro(t, filtro) && (texto === "" || t.nombre.toLowerCase().includes(texto))
-    );
-  }, [supervisor, filtro, busqueda]);
+    return torneos.filter((t) => {
+      if (texto !== "" && !t.nombre.toLowerCase().includes(texto)) {
+        return false;
+      }
+      return true;
+    });
+  }, [torneos, busqueda]);
 
   const totalPaginas = Math.ceil(visibles.length / TORNEOS_POR_PAGINA) || 1;
   const torneosPaginados = useMemo(() => {
@@ -100,35 +115,52 @@ export default function SupervisorTorneos() {
               </tr>
             </thead>
             <tbody>
-              {torneosPaginados.map((t) => {
-                const vis = pillVisibilidad(t.publico);
-                return (
-                  <tr
-                    key={t.id}
-                    className="bo-row-clickable"
-                    onClick={() => router.push(`/supervisor/torneos/${t.id}`)}
-                  >
-                    <td>{t.nombre}</td>
-                    <td>{t.deporte}</td>
-                    <td>
-                      <span className={vis.clase}>{vis.texto}</span>
-                    </td>
-                    <td>
-                      <span className={pillClase(t.estado)}>{t.estado}</span>
-                    </td>
-                    <td>{t.jugadores}</td>
-                    <td>{t.pozo}</td>
-                  </tr>
-                );
-              })}
-              {visibles.length === 0 && (
+                            {cargando ? (
                 <tr>
                   <td colSpan={6} className="bo-table-empty">
-                    {busqueda.trim() !== "" || filtro !== "Todos"
-                      ? "No hay torneos que coincidan con la búsqueda."
-                      : "Todavía no tenés torneos asignados."}
+                    Cargando torneos asignados...
                   </td>
                 </tr>
+              ) : error ? (
+                <tr>
+                  <td colSpan={6} className="bo-table-empty" style={{ color: "#c83b31" }}>
+                    {error}
+                  </td>
+                </tr>
+              ) : (
+                <>
+                  {torneosPaginados.map((t) => {
+                    const esPublico = t.visibilidad === "publico";
+                    const vis = pillVisibilidad(esPublico);
+                    return (
+                      <tr
+                        key={t.id}
+                        className="bo-row-clickable"
+                        onClick={() => router.push(`/supervisor/torneos/${t.id}`)}
+                      >
+                        <td>{t.nombre}</td>
+                        <td>{t.deporteNombre}</td>
+                        <td>
+                          <span className={vis.clase}>{vis.texto}</span>
+                        </td>
+                        <td>
+                          <span className={pillClase("En curso")}>En curso</span>
+                        </td>
+                        <td>{t.cantidadParticipantes}</td>
+                        <td>-</td>
+                      </tr>
+                    );
+                  })}
+                  {visibles.length === 0 && (
+                    <tr>
+                      <td colSpan={6} className="bo-table-empty">
+                        {busqueda.trim() !== ""
+                          ? "No hay torneos que coincidan con la búsqueda."
+                          : "Todavía no tenés torneos asignados."}
+                      </td>
+                    </tr>
+                  )}
+                </>
               )}
             </tbody>
           </table>
