@@ -2,13 +2,15 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
-import { getTorneo, obtenerLinkInvitacionTorneo, type Fecha, type PartidoFixture } from "@/data/torneos";
+import { getTorneo, obtenerLinkInvitacionTorneo, type Fecha, type PartidoFixture, type Torneo, type EstadoTorneo, type Equipo } from "@/data/torneos";
 import { useAccesoSupervisor } from "@/lib/supervisor";
 import { pillClase, pillVisibilidad } from "@/lib/estado-torneo";
 import { CopyIcon } from "@/components/BackofficeIcons";
 import FixtureTorneo from "@/components/FixtureTorneo";
 import ResultadosTorneo, { type ResultadoCargado } from "@/components/ResultadosTorneo";
 import TablaPosicionesTorneo from "@/components/TablaPosicionesTorneo";
+import { calcularCierreTexto } from "@/lib/cierre";
+import { apiListarTorneos, apiCargarResultado, apiListarPartidos, apiListarEquipos } from "@/lib/api";
 
 const DIAS_SEMANA = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
 
@@ -63,21 +65,153 @@ function EnlaceCompleto({ className, style, children }: { className?: string; st
 
 export default function TorneoDetalleSupervisor({ id }: { id: string }) {
   const acceso = useAccesoSupervisor();
-  const torneo = getTorneo(id);
+  const torneoInicial = getTorneo(id);
+  const [torneo, setTorneo] = useState<Torneo | null>(torneoInicial ?? null);
+  const [cargandoTorneo, setCargandoTorneo] = useState(!torneoInicial);
 
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
   const [tab, setTabState] = useState<TabId>(() => tabDesdeParam(searchParams.get("tab")));
-  const [fixture, setFixture] = useState<Fecha[]>(torneo?.fixture ?? []);
+  const [fixture, setFixture] = useState<Fecha[]>(torneoInicial?.fixture ?? []);
   const [toastMensaje, setToastMensaje] = useState("");
 
   useEffect(() => {
     if (!toastMensaje) return;
-    const timer = setTimeout(() => setToastMensaje(""), 3000);
+    const timer = setTimeout(() => {
+      setToastMensaje("");
+    }, 3000);
     return () => clearTimeout(timer);
   }, [toastMensaje]);
+
+  // ---------- "Agregar partido" ----------
+  const [modalPartidoAbierto, setModalPartidoAbierto] = useState(false);
+  const [plLocalId, setPlLocalId] = useState("");
+  const [plVisitanteId, setPlVisitanteId] = useState("");
+  const [plFechaNum, setPlFechaNum] = useState("nueva");
+  const [plDatetime, setPlDatetime] = useState("");
+  const [plError, setPlError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (torneoInicial) {
+      setTorneo(torneoInicial);
+      setFixture(torneoInicial.fixture ?? []);
+      setCargandoTorneo(false);
+      return;
+    }
+
+    let montado = true;
+    setCargandoTorneo(true);
+
+    apiListarTorneos({ soloMisTorneos: true })
+      .then((res) => {
+        if (!montado) return;
+        const encontrado = res.data.find((t) => t.id === id);
+        if (encontrado) {
+          const torneoAdaptado: Torneo = {
+            id: encontrado.id,
+            nombre: encontrado.nombre,
+            estado: "En curso" as EstadoTorneo,
+            deporte: encontrado.deporteNombre || "Fútbol",
+            pozo: "$0",
+            partidosPendientes: [],
+            equipos: [],
+            fixture: [],
+            jugadores: encontrado.cantidadParticipantes,
+            publico: encontrado.visibilidad === "publico",
+          };
+          setTorneo(torneoAdaptado);
+        }
+      })
+      .catch((err) => console.error("Error al buscar torneo en API (supervisor):", err))
+      .finally(() => {
+        if (montado) setCargandoTorneo(false);
+      });
+
+    return () => {
+      montado = false;
+    };
+  }, [id, torneoInicial]);
+
+  const [equipos, setEquipos] = useState<Equipo[]>(torneoInicial?.equipos ?? []);
+
+  const cargarEquipos = () => {
+    if (!id) return;
+    apiListarEquipos(id)
+      .then((data) => {
+        let plantelesGuardados: Record<string, string[]> = {};
+        try {
+          const guardados = localStorage.getItem(`torneo_planteles_${id}`);
+          if (guardados) plantelesGuardados = JSON.parse(guardados);
+        } catch (e) {
+          console.error("Error al leer planteles de localStorage:", e);
+        }
+
+        const adaptados: Equipo[] = data.map((eq) => ({
+          id: eq.id,
+          nombre: eq.nombre,
+          puntos: 0,
+          jugadores: plantelesGuardados[eq.id] ?? [],
+        }));
+        setEquipos(adaptados);
+      })
+      .catch((err) => console.error("Error al cargar equipos:", err));
+  };
+
+  const cargarPartidosFixture = (jornada?: number) => {
+    if (!id) return;
+    apiListarPartidos(id, jornada)
+      .then((res) => {
+        if (!res.data) return;
+        const jornadaActual = res.meta.jornada;
+        const partidosAdaptados: PartidoFixture[] = res.data.map((m) => {
+          let fechaStr = "A confirmar";
+          let horaStr = "--:--";
+          let cierreStr = "";
+          if (m.fecha) {
+            const d = new Date(m.fecha);
+            fechaStr = d.toLocaleDateString("es-AR", { weekday: "short", day: "numeric", month: "short" });
+            horaStr = d.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" });
+
+            let cfgCierre: string | null = null;
+            try {
+              cfgCierre = localStorage.getItem(`torneo_cierre_${id}`);
+            } catch {}
+            cierreStr = calcularCierreTexto(d, cfgCierre);
+          }
+          return {
+            id: m.id,
+            equipoLocalId: m.local.id,
+            equipoVisitanteId: m.visitante.id,
+            fecha: fechaStr,
+            hora: horaStr,
+            cierre: cierreStr,
+            jugado: m.estado === "jugado",
+            golesLocal: m.marcadorLocal ?? undefined,
+            golesVisitante: m.marcadorVisitante ?? undefined,
+          };
+        });
+
+        const jornadasConPartidos = res.meta.jornadas.filter((j) => j.partidos > 0 || j.numero === 1);
+        const todasLasJornadas: Fecha[] = jornadasConPartidos.map((j) => ({
+          numero: j.numero,
+          partidos: j.numero === jornadaActual ? partidosAdaptados : [],
+        }));
+
+        if (todasLasJornadas.length === 0) {
+          todasLasJornadas.push({ numero: 1, partidos: partidosAdaptados });
+        }
+
+        setFixture(todasLasJornadas);
+      })
+      .catch((err) => console.warn("No se encontraron partidos para la jornada:", err));
+  };
+
+  useEffect(() => {
+    cargarEquipos();
+    cargarPartidosFixture();
+  }, [id]);
 
   useEffect(() => {
     const tabParam = searchParams.get("tab");
@@ -95,8 +229,18 @@ export default function TorneoDetalleSupervisor({ id }: { id: string }) {
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   }
 
-  // Solo puede entrar a los torneos que el admin le asignó.
-  if (!torneo || !acceso.supervisor.torneosIds.includes(torneo.id)) {
+  if (cargandoTorneo) {
+    return (
+      <main className="bo-content wrap">
+        <section className="bo-card" style={{ textAlign: "center", padding: "3rem" }}>
+          <p className="bo-muted">Cargando torneo...</p>
+        </section>
+      </main>
+    );
+  }
+
+  // Si no se encuentra en memoria ni en la API del supervisor
+  if (!torneo) {
     return (
       <main className="bo-content wrap">
         <p className="bo-breadcrumb">
@@ -114,16 +258,7 @@ export default function TorneoDetalleSupervisor({ id }: { id: string }) {
     );
   }
 
-  const equipos = torneo.equipos;
   const pendientes = fixture.flatMap((f) => f.partidos.filter((p) => !p.jugado).map((p) => ({ ...p, numero: f.numero })));
-
-  // ---------- "Agregar partido" ----------
-  const [modalPartidoAbierto, setModalPartidoAbierto] = useState(false);
-  const [plLocalId, setPlLocalId] = useState("");
-  const [plVisitanteId, setPlVisitanteId] = useState("");
-  const [plFechaNum, setPlFechaNum] = useState("nueva");
-  const [plDatetime, setPlDatetime] = useState("");
-  const [plError, setPlError] = useState<string | null>(null);
 
   function abrirNuevoPartido() {
     setPlLocalId("");
@@ -179,7 +314,21 @@ export default function TorneoDetalleSupervisor({ id }: { id: string }) {
     cerrarNuevoPartido();
   }
 
-  function guardarResultado(partidoId: string, r: ResultadoCargado) {
+    async function guardarResultado(partidoId: string, r: ResultadoCargado) {
+    const esUUID = /^[0-9a-fA-F-]{36}$/.test(partidoId);
+    if (esUUID && id) {
+      try {
+        await apiCargarResultado(id, partidoId, {
+          marcadorLocal: r.golesLocal,
+          marcadorVisitante: r.golesVisitante,
+        });
+        setToastMensaje("Resultado guardado con éxito");
+      } catch (err: any) {
+        alert(err.message || "Error al guardar el resultado");
+        return;
+      }
+    }
+
     setFixture((prev) =>
       prev.map((f) => ({
         ...f,

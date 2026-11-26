@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
-import { getTorneo, type PartidoFixture, type Torneo } from "@/data/torneos";
+import { getTorneo, type PartidoFixture, type Torneo, type Equipo, type Fecha } from "@/data/torneos";
 import {
   estaInscripto,
   evaluarPronostico,
@@ -17,13 +17,22 @@ import { pillClase } from "@/lib/estado-torneo";
 import { useAccesoJugador } from "@/lib/jugador-auth";
 import FixtureTorneo from "@/components/FixtureTorneo";
 import TablaPosicionesTorneo from "@/components/TablaPosicionesTorneo";
+import { calcularCierreTexto } from "@/lib/cierre";
 import Escudo from "@/components/Escudo";
 import Paginacion from "@/components/Paginacion";
-import { apiUnirseTorneo, apiListarTorneos, apiListarPosiciones } from "@/lib/api";
+import { 
+  apiUnirseTorneo, 
+  apiListarTorneos, 
+  apiListarPosiciones, 
+  apiListarEquipos, 
+  apiListarPartidos, 
+  apiListarMisPronosticos, 
+  apiGuardarPronostico 
+} from "@/lib/api";
 import type { StandingItem } from "@/lib/types/torneos";
 import { sanitizarMarcador } from "@/lib/validaciones";
 
-const TABS = ["Fixture", "Predicciones", "Tabla de posiciones", "Ranking de predicciones"] as const;
+const TABS = ["Fixture", "Predicciones", "Tabla de posiciones", "Ranking de predicciones", "Equipos"] as const;
 type TabId = (typeof TABS)[number];
 
 function slugTab(t: TabId): string {
@@ -152,6 +161,121 @@ export default function JugadorTorneoDetalle({ id }: { id: string }) {
   const [paginaRanking, setPaginaRanking] = useState(1);
   const FILAS_RANKING_POR_PAGINA = 15;
 
+  // Equipos del torneo
+  const [equiposApi, setEquiposApi] = useState<Equipo[]>([]);
+  const [cargandoEquipos, setCargandoEquipos] = useState(false);
+  const [equipoAbierto, setEquipoAbierto] = useState<Equipo | null>(null);
+
+  const cargarEquiposTorneo = () => {
+    if (!id || !inscripto) return;
+    setCargandoEquipos(true);
+    apiListarEquipos(id)
+      .then((data) => {
+        let plantelesGuardados: Record<string, string[]> = {};
+        try {
+          const guardados = localStorage.getItem(`torneo_planteles_${id}`);
+          if (guardados) plantelesGuardados = JSON.parse(guardados);
+        } catch (e) {
+          console.error("Error al leer planteles de localStorage:", e);
+        }
+
+        const adaptados: Equipo[] = data.map((eq) => ({
+          id: eq.id,
+          nombre: eq.nombre,
+          puntos: 0,
+          jugadores: plantelesGuardados[eq.id] ?? [],
+        }));
+        setEquiposApi(adaptados);
+      })
+      .catch((err) => console.error("Error al cargar equipos:", err))
+      .finally(() => setCargandoEquipos(false));
+  };
+
+  useEffect(() => {
+    if (inscripto) {
+      cargarEquiposTorneo();
+    }
+  }, [id, inscripto]);
+
+  // Cargar fixture y pronósticos reales del jugador
+  const [fixtureApi, setFixtureApi] = useState<Fecha[]>([]);
+  const [jornadaActualSeleccionada, setJornadaActualSeleccionada] = useState(1);
+
+  const cargarFixtureYPronosticos = (jornada?: number) => {
+    if (!id || !inscripto) return;
+    const esUUID = /^[0-9a-fA-F-]{36}$/.test(id);
+    if (!esUUID) return;
+
+    Promise.all([
+      apiListarPartidos(id, jornada).catch(() => null),
+      apiListarMisPronosticos(id, jornada).catch(() => null),
+    ]).then(([resFixture, resPronosticos]) => {
+      if (!resFixture?.data) return;
+      const jornadaNum = resFixture.meta.jornada;
+      setJornadaActualSeleccionada(jornadaNum);
+
+      // Sincronizamos pronósticos guardados
+      if (resPronosticos?.items) {
+        const nuevosPron: Record<string, Pronostico> = {};
+        resPronosticos.items.forEach((row) => {
+          if (row.pronostico) {
+            nuevosPron[row.partido.id] = {
+              golesLocal: row.pronostico.marcadorLocal,
+              golesVisitante: row.pronostico.marcadorVisitante,
+            };
+          }
+        });
+        setPronosticos((prev) => ({ ...prev, ...nuevosPron }));
+      }
+
+      const partidosAdaptados: PartidoFixture[] = resFixture.data.map((m) => {
+        let fechaStr = "A confirmar";
+        let horaStr = "--:--";
+        let cierreStr = "";
+        if (m.fecha) {
+          const d = new Date(m.fecha);
+          fechaStr = d.toLocaleDateString("es-AR", { weekday: "short", day: "numeric", month: "short" });
+          horaStr = d.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" });
+
+          let cfgCierre: string | null = null;
+          try {
+            cfgCierre = localStorage.getItem(`torneo_cierre_${id}`);
+          } catch {}
+          cierreStr = calcularCierreTexto(d, cfgCierre);
+        }
+        return {
+          id: m.id,
+          equipoLocalId: m.local.id,
+          equipoVisitanteId: m.visitante.id,
+          fecha: fechaStr,
+          hora: horaStr,
+          cierre: cierreStr,
+          jugado: m.estado === "jugado",
+          golesLocal: m.marcadorLocal ?? undefined,
+          golesVisitante: m.marcadorVisitante ?? undefined,
+        };
+      });
+
+      const jornadasConPartidos = resFixture.meta.jornadas.filter((j) => j.partidos > 0 || j.numero === 1);
+      const todasLasJornadas: Fecha[] = jornadasConPartidos.map((j) => ({
+        numero: j.numero,
+        partidos: j.numero === jornadaNum ? partidosAdaptados : [],
+      }));
+
+      if (todasLasJornadas.length === 0) {
+        todasLasJornadas.push({ numero: 1, partidos: partidosAdaptados });
+      }
+
+      setFixtureApi(todasLasJornadas);
+    });
+  };
+
+  useEffect(() => {
+    if (inscripto && (tab === "Fixture" || tab === "Predicciones" || tab === "Tabla de posiciones")) {
+      cargarFixtureYPronosticos();
+    }
+  }, [id, inscripto, tab]);
+
   function setTab(t: TabId) {
     setTabState(t);
     const params = new URLSearchParams(searchParams.toString());
@@ -184,27 +308,34 @@ export default function JugadorTorneoDetalle({ id }: { id: string }) {
 
   const totalPaginasRanking = Math.ceil(posiciones.length / FILAS_RANKING_POR_PAGINA) || 1;
 
-  const fixture = torneo?.fixture ?? [];
+  const fixture = fixtureApi.length > 0 ? fixtureApi : (torneo?.fixture ?? []);
   const fixtureOrdenado = useMemo(() => {
     return [...fixture].sort((a, b) => a.numero - b.numero);
   }, [fixture]);
 
-  // Fecha por defecto: la primera con partidos pendientes por jugar o la última disponible
+  // Fecha por defecto: la primera con partidos pendientes o la Fecha 1
   const indiceFechaPorDefecto = useMemo(() => {
     if (fixtureOrdenado.length === 0) return 0;
     const primeraPendiente = fixtureOrdenado.findIndex((f) => f.partidos.some((p) => !p.jugado));
-    return primeraPendiente !== -1 ? primeraPendiente : fixtureOrdenado.length - 1;
+    return primeraPendiente !== -1 ? primeraPendiente : 0;
   }, [fixtureOrdenado]);
 
   const [indiceFechaPredicciones, setIndiceFechaPredicciones] = useState(() => indiceFechaPorDefecto);
+  const fechaActualPredicciones = fixtureOrdenado[indiceFechaPredicciones] ?? null;
 
   useEffect(() => {
     setIndiceFechaPredicciones(indiceFechaPorDefecto);
   }, [indiceFechaPorDefecto]);
 
-  const fechaActualPredicciones = fixtureOrdenado[indiceFechaPredicciones] ?? null;
+  function cambiarFechaPredicciones(nuevoIndice: number) {
+    setIndiceFechaPredicciones(nuevoIndice);
+    const jornadaDestino = fixtureOrdenado[nuevoIndice]?.numero;
+    if (jornadaDestino) {
+      cargarFixtureYPronosticos(jornadaDestino);
+    }
+  }
 
-    if (acceso.estado !== "ok") return null;
+  if (acceso.estado !== "ok") return null;
 
   if (cargandoTorneo) {
     return (
@@ -232,7 +363,7 @@ export default function JugadorTorneoDetalle({ id }: { id: string }) {
     );
   }
 
-  const equipos = torneo.equipos;
+  const equipos = (torneo.equipos && torneo.equipos.length > 0) ? torneo.equipos : equiposApi;
   const premiados = torneo.cantidadGanadores ?? 1;
 
   
@@ -290,7 +421,7 @@ async function inscribirme() {
     }));
   }
 
-  function handleGuardarPronostico(p: PartidoFixture) {
+    async function handleGuardarPronostico(p: PartidoFixture) {
     const b = getBorrador(p);
     if (!b.golesLocal.trim() || !b.golesVisitante.trim()) return;
 
@@ -299,7 +430,22 @@ async function inscribirme() {
     if (isNaN(nLocal) || isNaN(nVisitante) || nLocal < 0 || nVisitante < 0) return;
 
     const valor: Pronostico = { golesLocal: nLocal, golesVisitante: nVisitante };
-    guardarPronostico(p.id, valor);
+
+    const esUUID = /^[0-9a-fA-F-]{36}$/.test(p.id);
+    if (esUUID && id) {
+      try {
+        await apiGuardarPronostico(id, p.id, {
+          marcadorLocal: nLocal,
+          marcadorVisitante: nVisitante,
+        });
+      } catch (err: any) {
+        alert(err.message || "Error al guardar el pronóstico");
+        return;
+      }
+    } else {
+      guardarPronostico(p.id, valor);
+    }
+
     setPronosticos((prev) => ({ ...prev, [p.id]: valor }));
     setEditando((prev) => prev.filter((x) => x !== p.id));
     setToastMensaje("Pronóstico guardado exitosamente");
@@ -357,14 +503,233 @@ async function inscribirme() {
           <>
             {/* Solo se muestran las pestañas si el jugador ya está inscripto */}
             {tab === "Fixture" && <FixtureTorneo fixture={fixture} equipos={equipos} />}
+
+            {/* TAB 2: Predicciones */}
             {tab === "Predicciones" && (
               <section className="bo-card fixture-card">
-                ...
+                <div className="bo-card-head">
+                  <div>
+                    <h2>Predicciones</h2>
+                    <p className="bo-muted" style={{ margin: 0, fontSize: ".85rem" }}>
+                      Ingresá tus marcadores antes del inicio de cada partido.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="fixture-content">
+                  {fixtureOrdenado.length > 0 && (
+                    <div className="fixture-jornada-nav">
+                      <button
+                        type="button"
+                        className="fixture-jornada-btn"
+                        disabled={indiceFechaPredicciones <= 0}
+                        onClick={() => cambiarFechaPredicciones(indiceFechaPredicciones - 1)}
+                        aria-label="Fecha anterior"
+                      >
+                        ← Anterior
+                      </button>
+
+                      <div className="fixture-jornada-selector">
+                        <span className="fixture-jornada-titulo">
+                          Fecha {fechaActualPredicciones?.numero ?? 1} de {fixtureOrdenado.length}
+                        </span>
+                        <select
+                          className="fixture-jornada-select"
+                          value={indiceFechaPredicciones}
+                          onChange={(e) => cambiarFechaPredicciones(Number(e.target.value))}
+                          aria-label="Seleccionar fecha"
+                        >
+                          {fixtureOrdenado.map((f, i) => (
+                            <option key={f.numero} value={i}>
+                              Fecha {f.numero}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <button
+                        type="button"
+                        className="fixture-jornada-btn"
+                        disabled={indiceFechaPredicciones >= fixtureOrdenado.length - 1}
+                        onClick={() => cambiarFechaPredicciones(indiceFechaPredicciones + 1)}
+                        aria-label="Fecha siguiente"
+                      >
+                        Siguiente →
+                      </button>
+                    </div>
+                  )}
+
+                  {fechaActualPredicciones && (
+                    <div className="fixture-fecha">
+                      <div className="fixture-fecha-head">Fecha {fechaActualPredicciones.numero}</div>
+
+                      <ul className="fixture-partidos">
+                        {fechaActualPredicciones.partidos.map((p) => {
+                          const local = equipoPorId(p.equipoLocalId);
+                          const visitante = equipoPorId(p.equipoVisitanteId);
+                          const pronosticoGuardado = pronosticos[p.id];
+                          const b = getBorrador(p);
+
+                          const puedePronosticar = !p.jugado;
+                          const estaEditando = puedePronosticar && (!pronosticoGuardado || editando.includes(p.id));
+                          const puedeGuardar =
+                            b.golesLocal.trim() !== "" &&
+                            b.golesVisitante.trim() !== "" &&
+                            !isNaN(Number(b.golesLocal)) &&
+                            !isNaN(Number(b.golesVisitante));
+
+                          return (
+                            <li key={p.id} className="resultado-partido">
+                              <div className="resultado-partido-row">
+                                <div className="resultado-equipo resultado-equipo-local">
+                                  <Escudo src={local?.escudo} />
+                                  <span>{local?.nombre ?? "Equipo"}</span>
+                                </div>
+
+                                <div className="resultado-centro">
+                                  {estaEditando ? (
+                                    <span className="resultado-marcador-edit">
+                                      <input
+                                        type="text"
+                                        inputMode="numeric"
+                                        pattern="[0-9]*"
+                                        maxLength={3}
+                                        className="resultado-score-input"
+                                        value={b.golesLocal}
+                                        onChange={(e) =>
+                                          actualizarBorrador(p, {
+                                            golesLocal: sanitizarMarcador(e.target.value, 3),
+                                          })
+                                        }
+                                        onKeyDown={(e) => {
+                                          if (["e", "E", "+", "-", "."].includes(e.key)) {
+                                            e.preventDefault();
+                                          }
+                                        }}
+                                        placeholder="0"
+                                        aria-label={`Goles de ${local?.nombre ?? "equipo local"}`}
+                                      />
+                                      <span>-</span>
+                                      <input
+                                        type="text"
+                                        inputMode="numeric"
+                                        pattern="[0-9]*"
+                                        maxLength={3}
+                                        className="resultado-score-input"
+                                        value={b.golesVisitante}
+                                        onChange={(e) =>
+                                          actualizarBorrador(p, {
+                                            golesVisitante: sanitizarMarcador(e.target.value, 3),
+                                          })
+                                        }
+                                        onKeyDown={(e) => {
+                                          if (["e", "E", "+", "-", "."].includes(e.key)) {
+                                            e.preventDefault();
+                                          }
+                                        }}
+                                        placeholder="0"
+                                        aria-label={`Goles de ${visitante?.nombre ?? "equipo visitante"}`}
+                                      />
+                                    </span>
+                                  ) : pronosticoGuardado ? (
+                                    <span className="resultado-marcador">
+                                      {pronosticoGuardado.golesLocal} - {pronosticoGuardado.golesVisitante}
+                                    </span>
+                                  ) : (
+                                    <span className="resultado-marcador" style={{ color: "var(--suave-claro)" }}>
+                                      - vs -
+                                    </span>
+                                  )}
+
+                                  <p className="resultado-fecha-hora">
+                                    {p.fecha} · {p.hora}
+                                  </p>
+                                </div>
+
+                                <div className="resultado-equipo resultado-equipo-visitante">
+                                  <span>{visitante?.nombre ?? "Equipo"}</span>
+                                  <Escudo src={visitante?.escudo} />
+                                </div>
+                              </div>
+
+                              <div className="resultado-accion">
+                                {p.jugado ? (
+                                  <div style={{ textAlign: "center", fontSize: ".85rem" }}>
+                                    <span className="bo-pill bo-pill-dark" style={{ marginRight: ".5rem" }}>
+                                      Partido finalizado ({p.golesLocal} - {p.golesVisitante})
+                                    </span>
+                                    {pronosticoGuardado ? (
+                                      (() => {
+                                        const res = evaluarPronostico(pronosticoGuardado, p);
+                                        const pts = puntosDe(res);
+                                        const texto =
+                                          res === "exacto"
+                                            ? "¡Acierto exacto!"
+                                            : res === "ganador"
+                                            ? "¡Acertaste el resultado!"
+                                            : "Fallado";
+                                        return (
+                                          <span
+                                            style={{
+                                              fontWeight: 700,
+                                              color: pts > 0 ? "#1f8a3b" : "#c83b31",
+                                            }}
+                                          >
+                                            {texto} (+{pts} pts)
+                                          </span>
+                                        );
+                                      })()
+                                    ) : (
+                                      <span className="bo-muted">No pronosticaste este partido</span>
+                                    )}
+                                  </div>
+                                ) : estaEditando ? (
+                                  <button
+                                    type="button"
+                                    className="btn btn-lime btn-sm"
+                                    disabled={!puedeGuardar}
+                                    onClick={() => handleGuardarPronostico(p)}
+                                  >
+                                    Guardar pronóstico
+                                  </button>
+                                ) : (
+                                  <>
+                                    <span className="bo-pill bo-pill-lima">✓ Pronóstico guardado</span>
+                                    <button
+                                      type="button"
+                                      className="resultado-editar-btn"
+                                      onClick={() => activarEdicion(p)}
+                                      aria-label="Modificar pronóstico"
+                                    >
+                                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                                        <path d="M4 20h4L19.5 8.5a2 2 0 0 0 0-2.8l-1.2-1.2a2 2 0 0 0-2.8 0L4 16v4z" />
+                                        <path d="M13.5 6.5l3 3" />
+                                      </svg>
+                                      <span>Modificar</span>
+                                    </button>
+                                  </>
+                                )}
+                              </div>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  )}
+
+                  {fixtureOrdenado.length === 0 && (
+                    <p className="bo-empty-note" style={{ padding: "1.5rem 0" }}>
+                      Todavía no hay fechas cargadas en este torneo.
+                    </p>
+                  )}
+                </div>
               </section>
             )}
-                        {tab === "Tabla de posiciones" && <TablaPosicionesTorneo equipos={equipos} fixture={fixture} />}
 
-                        {/* TAB 4: Ranking de predicciones (Conectado con backend) */}
+            {/* TAB 3: Tabla de posiciones */}
+            {tab === "Tabla de posiciones" && <TablaPosicionesTorneo equipos={equipos} fixture={fixture} />}
+
+            {/* TAB 4: Ranking de predicciones (Conectado con backend) */}
             {tab === "Ranking de predicciones" && (
               <section className="bo-card">
                 <div className="bo-card-head" style={{ flexWrap: "wrap", gap: ".75rem" }}>
@@ -490,9 +855,115 @@ async function inscribirme() {
                 />
               </section>
             )}
+
+            {/* TAB 5: Equipos del torneo (Solo lectura para jugadores) */}
+            {tab === "Equipos" && (
+              <section className="bo-card">
+                <div className="bo-card-head">
+                  <div>
+                    <h2>Equipos del torneo ({equipos.length})</h2>
+                    <p className="bo-muted" style={{ margin: 0, fontSize: ".85rem" }}>
+                      Planteles que disputan este torneo.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="bo-table-wrap">
+                  <table className="bo-table">
+                    <thead>
+                      <tr>
+                        <th>Equipo</th>
+                        <th className="bo-th-action">Detalle</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {cargandoEquipos ? (
+                        <tr>
+                          <td colSpan={2} className="bo-table-empty">
+                            Cargando equipos...
+                          </td>
+                        </tr>
+                      ) : (
+                        equipos.map((eq) => (
+                          <tr key={eq.id}>
+                            <td>
+                              <div className="bo-team-cell">
+                                <Escudo src={eq.escudo} />
+                                <span style={{ fontWeight: 600 }}>{eq.nombre}</span>
+                              </div>
+                            </td>
+                            <td className="bo-table-action">
+                              <button
+                                type="button"
+                                className="btn btn-outline-dark btn-sm"
+                                onClick={() => setEquipoAbierto(eq)}
+                              >
+                                Ver plantel
+                              </button>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                      {!cargandoEquipos && equipos.length === 0 && (
+                        <tr>
+                          <td colSpan={2} className="bo-table-empty">
+                            Todavía no hay equipos registrados en este torneo.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            )}
           </>
         )}
       </main>
+
+      {/* Pop-up modal: Detalle del equipo para jugadores */}
+      {equipoAbierto && (
+        <div className="modal-overlay" onClick={() => setEquipoAbierto(null)}>
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Datos de ${equipoAbierto.nombre}`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              className="modal-close"
+              aria-label="Cerrar"
+              onClick={() => setEquipoAbierto(null)}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+
+            <div style={{ display: "flex", alignItems: "center", gap: "1rem", marginBottom: "1.25rem" }}>
+              <Escudo src={equipoAbierto.escudo} />
+              <div>
+                <h3 style={{ margin: 0 }}>{equipoAbierto.nombre}</h3>
+                <p className="bo-muted" style={{ margin: 0, fontSize: ".85rem" }}>
+                  {equipoAbierto.jugadores?.length || 0} jugador{(equipoAbierto.jugadores?.length || 0) === 1 ? "" : "es"}
+                </p>
+              </div>
+            </div>
+
+            <h4>Jugadores del equipo</h4>
+            {equipoAbierto.jugadores && equipoAbierto.jugadores.length > 0 ? (
+              <ul className="equipo-jugadores-lista">
+                {equipoAbierto.jugadores.map((j) => (
+                  <li key={j}>{j}</li>
+                ))}
+              </ul>
+            ) : (
+              <p className="bo-empty-note">Todavía no se cargaron jugadores para este equipo.</p>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Dock inferior: solo visible si el jugador ya está inscripto */}
       {inscripto && (

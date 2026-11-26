@@ -6,13 +6,27 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { getTorneo, calcularPozo, obtenerLinkInvitacionTorneo, type EstadoTorneo, type Equipo, type Fecha, type Goleador, type PartidoFixture, type PartidoPendiente } from "@/data/torneos";
 import { buscarJugadores, JUGADORES, type Jugador } from "@/data/jugadores";
 import { SUPERVISORES, type Supervisor } from "@/data/supervisores";
-import { CopyIcon, TrashIcon } from "@/components/BackofficeIcons";
+import { CopyIcon, TrashIcon, SearchIcon } from "@/components/BackofficeIcons";
 import InscripcionesPendientes from "@/components/InscripcionesPendientes";
 import { calcularTablaPosiciones } from "@/lib/posiciones";
+import { calcularCierreTexto } from "@/lib/cierre";
 import { pillVisibilidad } from "@/lib/estado-torneo";
 import Paginacion from "@/components/Paginacion";
-import { apiListarSupervisores, apiAsignarSupervisor, apiQuitarSupervisor, apiListarPosiciones} from "@/lib/api";
-import type { StandingItem } from "@/lib/types/torneos";
+import { 
+  apiListarSupervisores, 
+  apiAsignarSupervisor, 
+  apiQuitarSupervisor, 
+  apiListarPosiciones, 
+  apiListarTorneos,
+  apiListarParticipantes,
+  apiEliminarParticipante,
+  apiListarEquipos,
+  apiCrearEquipo,
+  apiListarPartidos,
+  apiCrearPartido,
+  apiCargarResultado
+} from "@/lib/api";
+import type { StandingItem, ParticipanteItem } from "@/lib/types/torneos";
 import { sanitizarMarcador } from "@/lib/validaciones";
 
 const DIAS_SEMANA = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
@@ -140,7 +154,51 @@ function Escudo({ src, size = "sm" }: { src?: string; size?: "sm" | "lg" }) {
 }
 
 export default function TorneoDetalle({ id }: { id: string }) {
-  const torneo = getTorneo(id);
+  const torneoInicial = getTorneo(id);
+  const [torneo, setTorneo] = useState<any>(torneoInicial ?? null);
+  const [cargandoTorneo, setCargandoTorneo] = useState(!torneoInicial);
+
+  useEffect(() => {
+    if (torneoInicial) {
+      setTorneo(torneoInicial);
+      setCargandoTorneo(false);
+      return;
+    }
+
+    let montado = true;
+    setCargandoTorneo(true);
+
+    apiListarTorneos({ soloMisTorneos: true })
+      .then((res) => {
+        if (!montado) return;
+        const encontrado = res.data.find((t) => t.id === id);
+        if (encontrado) {
+          const torneoAdaptado = {
+            id: encontrado.id,
+            nombre: encontrado.nombre,
+            deporte: encontrado.deporteNombre || "Fútbol",
+            estado: "En curso" as EstadoTorneo,
+            jugadores: encontrado.cantidadParticipantes,
+            pozo: "$0",
+            publico: encontrado.visibilidad === "publico",
+            visibilidad: encontrado.visibilidad,
+            partidosPendientes: [],
+            equipos: [],
+            fixture: [],
+            posiciones: [],
+          };
+          setTorneo(torneoAdaptado);
+        }
+      })
+      .catch((err) => console.error("Error al buscar torneo en API:", err))
+      .finally(() => {
+        if (montado) setCargandoTorneo(false);
+      });
+
+    return () => {
+      montado = false;
+    };
+  }, [id]);
 
   const router = useRouter();
   const pathname = usePathname();
@@ -169,62 +227,168 @@ export default function TorneoDetalle({ id }: { id: string }) {
 
   const [equipoAbierto, setEquipoAbierto] = useState<Equipo | null>(null);
   const [equipos, setEquipos] = useState<Equipo[]>(torneo?.equipos ?? []);
+  const [cargandoEquipos, setCargandoEquipos] = useState(false);
   const [paginaEquipos, setPaginaEquipos] = useState(1);
   const EQUIPOS_POR_PAGINA = 10;
   const [fixture, setFixture] = useState<Fecha[]>(torneo?.fixture ?? []);
 
-  // Estado de jugadores inscriptos al torneo (participantes)
-  const [participantes, setParticipantes] = useState<string[]>(() => {
-    // Solo mostramos jugadores que ya están asignados a equipos del torneo.
-    // Los torneos recién creados arrancan sin participantes; los acepta el admin manualmente.
-    const todosDeEquipos = (torneo?.equipos ?? []).flatMap((e) => e.jugadores);
-    return Array.from(new Set(todosDeEquipos));
-  });
+  const cargarEquipos = () => {
+    if (!id) return;
+    setCargandoEquipos(true);
+    apiListarEquipos(id)
+      .then((data) => {
+        let plantelesGuardados: Record<string, string[]> = {};
+        try {
+          const guardados = localStorage.getItem(`torneo_planteles_${id}`);
+          if (guardados) plantelesGuardados = JSON.parse(guardados);
+        } catch (e) {
+          console.error("Error al leer planteles de localStorage:", e);
+        }
+
+        const adaptados: Equipo[] = data.map((eq) => ({
+          id: eq.id,
+          nombre: eq.nombre,
+          puntos: 0,
+          jugadores: plantelesGuardados[eq.id] ?? [],
+        }));
+        setEquipos(adaptados);
+      })
+      .catch((err) => console.error("Error al cargar equipos:", err))
+      .finally(() => setCargandoEquipos(false));
+  };
+
+  useEffect(() => {
+    cargarEquipos();
+  }, [id]);
+
+  const cargarPartidosFixture = (jornada?: number) => {
+    if (!id) return;
+    apiListarPartidos(id, jornada)
+      .then((res) => {
+        if (!res.data) return;
+        const jornadaActual = res.meta.jornada;
+        const partidosAdaptados: PartidoFixture[] = res.data.map((m) => {
+          let fechaStr = "A confirmar";
+          let horaStr = "--:--";
+          let cierreStr = "";
+          if (m.fecha) {
+            const d = new Date(m.fecha);
+            fechaStr = d.toLocaleDateString("es-AR", { weekday: "short", day: "numeric", month: "short" });
+            horaStr = d.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" });
+
+            let cfgCierre: string | null = null;
+            try {
+              cfgCierre = localStorage.getItem(`torneo_cierre_${id}`);
+            } catch {}
+            cierreStr = calcularCierreTexto(d, cfgCierre);
+          }
+          return {
+            id: m.id,
+            equipoLocalId: m.local.id,
+            equipoVisitanteId: m.visitante.id,
+            fecha: fechaStr,
+            hora: horaStr,
+            cierre: cierreStr,
+            jugado: m.estado === "jugado",
+            golesLocal: m.marcadorLocal ?? undefined,
+            golesVisitante: m.marcadorVisitante ?? undefined,
+          };
+        });
+
+        // Solo incluimos jornadas que realmente tengan partidos creados o la jornada 1
+        const jornadasConPartidos = res.meta.jornadas.filter((j) => j.partidos > 0 || j.numero === 1);
+        const todasLasJornadas: Fecha[] = jornadasConPartidos.map((j) => ({
+          numero: j.numero,
+          partidos: j.numero === jornadaActual ? partidosAdaptados : [],
+        }));
+
+        if (todasLasJornadas.length === 0) {
+          todasLasJornadas.push({ numero: 1, partidos: partidosAdaptados });
+        }
+
+        setFixture(todasLasJornadas);
+        const idx = todasLasJornadas.findIndex((f) => f.numero === jornadaActual);
+        if (idx !== -1) {
+          setIndiceFechaFixture(idx);
+          setIndiceFechaResultados(idx);
+        }
+      })
+      .catch((err) => {
+        // Si aún no tiene jornadas o da 404, arranca vacío
+        console.warn("No se encontraron partidos para la jornada:", err);
+      });
+  };
+
+  useEffect(() => {
+    if (tab === "Fixture" || tab === "Resultados") {
+      cargarPartidosFixture();
+    }
+  }, [id, tab]);
+
+    // Estado de participantes reales traídos del backend
+  const [participantes, setParticipantes] = useState<ParticipanteItem[]>([]);
+  const [cargandoParticipantes, setCargandoParticipantes] = useState(false);
+  const [totalParticipantes, setTotalParticipantes] = useState(0);
+  const [totalPaginasParticipantes, setTotalPaginasParticipantes] = useState(1);
   const [busquedaParticipante, setBusquedaParticipante] = useState("");
   const [paginaParticipantes, setPaginaParticipantes] = useState(1);
   const JUGADORES_POR_PAGINA = 10;
 
   // Modal + toast para eliminar participante
-  const [jugadorAEliminar, setJugadorAEliminar] = useState<string | null>(null);
+  const [participanteAEliminar, setParticipanteAEliminar] = useState<ParticipanteItem | null>(null);
+  const [eliminandoParticipante, setEliminandoParticipante] = useState(false);
   const [toastMensaje, setToastMensaje] = useState("");
 
+  // Temporizador para que el toast siempre desaparezca automáticamente a los 3.5 segundos
   useEffect(() => {
     if (!toastMensaje) return;
-    const t = setTimeout(() => setToastMensaje(""), 3000);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => {
+      setToastMensaje("");
+    }, 3500);
+    return () => clearTimeout(timer);
   }, [toastMensaje]);
 
-  const participantesFiltrados = useMemo(() => {
-    const q = busquedaParticipante.trim().toLowerCase();
-    const filtrados = q ? participantes.filter((p) => p.toLowerCase().includes(q)) : [...participantes];
-    return filtrados.sort((a, b) => a.localeCompare(b, "es", { sensitivity: "base" }));
-  }, [busquedaParticipante, participantes]);
+  const cargarParticipantes = () => {
+    if (!torneo?.id) return;
+    setCargandoParticipantes(true);
+    apiListarParticipantes(torneo.id, {
+      page: paginaParticipantes,
+      limit: JUGADORES_POR_PAGINA,
+      busqueda: busquedaParticipante.trim() || undefined,
+    })
+      .then((res) => {
+        setParticipantes(res.data);
+        setTotalParticipantes(res.meta.total);
+        setTotalPaginasParticipantes(res.meta.totalPages || 1);
+      })
+      .catch((err) => console.error("Error al cargar participantes:", err))
+      .finally(() => setCargandoParticipantes(false));
+  };
 
-  // Al cambiar la búsqueda, reseteamos automáticamente la página a 1
+  useEffect(() => {
+    if (tab === "Participantes" || tab === "Equipos") {
+      cargarParticipantes();
+    }
+  }, [torneo?.id, tab, paginaParticipantes, busquedaParticipante]);
+
   function handleCambioBusqueda(valor: string) {
     setBusquedaParticipante(valor);
     setPaginaParticipantes(1);
   }
 
-  const totalPaginasParticipantes = Math.ceil(participantesFiltrados.length / JUGADORES_POR_PAGINA) || 1;
-  const participantesPaginados = useMemo(() => {
-    const inicio = (paginaParticipantes - 1) * JUGADORES_POR_PAGINA;
-    return participantesFiltrados.slice(inicio, inicio + JUGADORES_POR_PAGINA);
-  }, [participantesFiltrados, paginaParticipantes]);
-
-  function confirmarEliminarParticipante() {
-    if (!jugadorAEliminar) return;
-    const nombre = jugadorAEliminar;
-    setParticipantes((prev) => prev.filter((p) => p !== nombre));
-    // También removemos al jugador de cualquier equipo del torneo
-    setEquipos((prev) =>
-      prev.map((eq) => ({
-        ...eq,
-        jugadores: eq.jugadores.filter((j) => j !== nombre),
-      }))
-    );
-    setJugadorAEliminar(null);
-    setToastMensaje("Jugador eliminado con éxito");
+  async function confirmarEliminarParticipante() {
+    if (!participanteAEliminar || !torneo?.id) return;
+    setEliminandoParticipante(true);
+    try {
+      await apiEliminarParticipante(torneo.id, participanteAEliminar.usuario.id);
+      setToastMensaje(`Participante "${participanteAEliminar.usuario.nombre}" dado de baja`);
+      setParticipanteAEliminar(null);
+      cargarParticipantes();
+    } catch (err: any) {
+      alert(err.message || "Error al dar de baja al participante");
+    } finally {
+      setEliminandoParticipante(false);
+    }
   }
 
   // Pozo dinámico calculado a partir del valor de inscripción y los participantes aceptados
@@ -250,16 +414,23 @@ export default function TorneoDetalle({ id }: { id: string }) {
     return pendientes;
   }, [fixture, equipos]);
 
+  function cambiarFechaFixture(nuevoIndice: number) {
+    setIndiceFechaFixture(nuevoIndice);
+    const jornadaDestino = fixtureOrdenado[nuevoIndice]?.numero;
+    if (jornadaDestino) {
+      cargarPartidosFixture(jornadaDestino);
+    }
+  }
   // Fixture ordenado cronológicamente (Fecha 1 primero, Fecha 2 después, etc.)
   const fixtureOrdenado = useMemo(() => {
     return [...fixture].sort((a, b) => a.numero - b.numero);
   }, [fixture]);
 
-  // Fecha por defecto: la primera con partidos pendientes o la última disponible
+  // Fecha por defecto: la primera con partidos pendientes; si ninguna tiene partidos o todas se jugaron, la Fecha 1 (índice 0)
   const indiceFechaPorDefecto = useMemo(() => {
     if (fixtureOrdenado.length === 0) return 0;
     const primeraPendiente = fixtureOrdenado.findIndex((f) => f.partidos.some((p) => !p.jugado));
-    return primeraPendiente !== -1 ? primeraPendiente : fixtureOrdenado.length - 1;
+    return primeraPendiente !== -1 ? primeraPendiente : 0;
   }, [fixtureOrdenado]);
 
   // Mantener actualizado el objeto torneo en memoria con la cantidad real, el pozo y los pendientes
@@ -437,9 +608,43 @@ export default function TorneoDetalle({ id }: { id: string }) {
   const [seleccionados, setSeleccionados] = useState<Jugador[]>([]);
 
   const resultadosJugadores = useMemo(() => {
+    // 1. IDs ya seleccionados en el formulario actual
     const seleccionadosIds = new Set(seleccionados.map((j) => j.id));
-    return buscarJugadores(busquedaJugador).filter((j) => !seleccionadosIds.has(j.id));
-  }, [busquedaJugador, seleccionados]);
+
+    // 2. Nombres de jugadores ya asignados a OTROS equipos del torneo
+    const nombresEnOtrosEquipos = new Set<string>();
+    equipos.forEach((eq) => {
+      // Si estamos editando un equipo, no bloqueamos sus propios jugadores
+      if (eq.id === equipoEditandoId) return;
+      eq.jugadores.forEach((nombreJugador) => {
+        nombresEnOtrosEquipos.add(nombreJugador.trim().toLowerCase());
+      });
+    });
+
+    const busq = busquedaJugador.trim().toLowerCase();
+
+    // Mapeamos los participantes reales del torneo al formato de jugador
+    const listaParticipantes: Jugador[] = participantes.map((p) => ({
+      id: p.usuario.id,
+      nombre: p.usuario.nombre,
+      apellido: p.usuario.apellido || "",
+      equipo: "",
+    }));
+
+    return listaParticipantes.filter((j) => {
+      // Si ya está en la lista de chips seleccionados del modal
+      if (seleccionadosIds.has(j.id)) return false;
+
+      // Si ya pertenece a otro equipo del torneo
+      const nombreCompleto = `${j.nombre} ${j.apellido}`.trim().toLowerCase();
+      if (nombresEnOtrosEquipos.has(nombreCompleto) || nombresEnOtrosEquipos.has(j.nombre.trim().toLowerCase())) {
+        return false;
+      }
+
+      if (!busq) return true;
+      return nombreCompleto.includes(busq);
+    });
+  }, [busquedaJugador, seleccionados, participantes, equipos, equipoEditandoId]);
 
   function resetFormularioEquipo() {
     setNombreEquipo("");
@@ -458,12 +663,21 @@ export default function TorneoDetalle({ id }: { id: string }) {
     setNombreEquipo(eq.nombre);
     setEscudoPreview(eq.escudo);
     setBusquedaJugador("");
-    // Los jugadores del equipo están guardados como "Nombre Apellido" (string). Acá los
-    // volvemos a emparejar con la base de jugadores para poder mostrarlos como chips y
-    // dejar que se puedan sacar/agregar igual que en "Nuevo equipo".
+    // Emparejamos los nombres guardados en el equipo con los participantes reales del torneo
     const seleccionadosIniciales: Jugador[] = eq.jugadores.map((nombreCompleto, i) => {
-      const encontrado = JUGADORES.find((j) => `${j.nombre} ${j.apellido}` === nombreCompleto);
-      return encontrado ?? { id: `libre-${eq.id}-${i}`, nombre: nombreCompleto, apellido: "" };
+      const pReal = participantes.find((p) => {
+        const nom = `${p.usuario.nombre} ${p.usuario.apellido || ""}`.trim();
+        return nom === nombreCompleto || p.usuario.nombre === nombreCompleto;
+      });
+      if (pReal) {
+        return {
+          id: pReal.usuario.id,
+          nombre: pReal.usuario.nombre,
+          apellido: pReal.usuario.apellido || "",
+          equipo: eq.nombre,
+        };
+      }
+      return { id: `libre-${eq.id}-${i}`, nombre: nombreCompleto, apellido: "" };
     });
     setSeleccionados(seleccionadosIniciales);
     setEquipoEditandoId(eq.id);
@@ -515,11 +729,21 @@ export default function TorneoDetalle({ id }: { id: string }) {
     return lista.map((j) => (j.apellido ? `${j.nombre} ${j.apellido}` : j.nombre));
   }
 
-  function handleSubmitEquipo(e: React.FormEvent) {
+    async function handleSubmitEquipo(e: React.FormEvent) {
     e.preventDefault();
     if (!nombreEquipo.trim()) return;
 
     if (modoFormulario === "editar" && equipoEditandoId) {
+      const nuevosJugadores = nombresJugadores(seleccionados);
+      try {
+        const guardados = localStorage.getItem(`torneo_planteles_${id}`);
+        const planteles = guardados ? JSON.parse(guardados) : {};
+        planteles[equipoEditandoId] = nuevosJugadores;
+        localStorage.setItem(`torneo_planteles_${id}`, JSON.stringify(planteles));
+      } catch (e) {
+        console.error("Error al guardar plantel en localStorage:", e);
+      }
+
       setEquipos((prev) =>
         prev.map((eq) =>
           eq.id === equipoEditandoId
@@ -527,24 +751,23 @@ export default function TorneoDetalle({ id }: { id: string }) {
                 ...eq,
                 nombre: nombreEquipo.trim(),
                 escudo: escudoPreview,
-                jugadores: nombresJugadores(seleccionados),
+                jugadores: nuevosJugadores,
               }
             : eq
         )
       );
-      // TODO: conectar con el backend real para actualizar el equipo.
+      setToastMensaje("Equipo modificado con éxito");
+      cerrarFormularioEquipo();
     } else {
-      const nuevo: Equipo = {
-        id: `equipo-${Date.now()}`,
-        nombre: nombreEquipo.trim(),
-        puntos: 0,
-        jugadores: nombresJugadores(seleccionados),
-        escudo: escudoPreview,
-      };
-      // TODO: conectar con el backend real para crear el equipo.
-      setEquipos((prev) => [...prev, nuevo]);
+      try {
+        await apiCrearEquipo(id, { nombre: nombreEquipo.trim() });
+        setToastMensaje("Equipo creado con éxito");
+        cerrarFormularioEquipo();
+        cargarEquipos();
+      } catch (err: any) {
+        alert(err.message || "Error al crear el equipo");
+      }
     }
-    cerrarFormularioEquipo();
   }
 
   function equipoPorId(idEquipo: string): Equipo | undefined {
@@ -590,27 +813,24 @@ export default function TorneoDetalle({ id }: { id: string }) {
       return;
     }
 
-    const { fecha, hora, cierre } = formatearFechaHora(plDatetime);
-    const nuevoPartido: PartidoFixture = {
-      id: `partido-${Date.now()}`,
-      equipoLocalId: plLocalId,
-      equipoVisitanteId: plVisitanteId,
-      fecha,
-      hora,
-      cierre,
-      jugado: false,
-    };
+        const fechaNumero =
+      plFechaNum === "nueva"
+        ? (fixture.length > 0 ? Math.max(...fixture.map((f) => f.numero)) + 1 : 1)
+        : Number(plFechaNum);
 
-    setFixture((prev) => {
-      if (plFechaNum === "nueva") {
-        const siguienteNumero = prev.length > 0 ? Math.max(...prev.map((f) => f.numero)) + 1 : 1;
-        return [...prev, { numero: siguienteNumero, partidos: [nuevoPartido] }];
-      }
-      const numero = Number(plFechaNum);
-      return prev.map((f) => (f.numero === numero ? { ...f, partidos: [...f.partidos, nuevoPartido] } : f));
-    });
-
-    cerrarNuevoPartido();
+    apiCrearPartido(id, fechaNumero, {
+      localId: plLocalId,
+      visitanteId: plVisitanteId,
+      fecha: new Date(plDatetime).toISOString(),
+    })
+      .then(() => {
+        setToastMensaje("Partido creado con éxito");
+        cerrarNuevoPartido();
+        cargarPartidosFixture(fechaNumero);
+      })
+      .catch((err) => {
+        setPlError(err.message || "Error al crear el partido");
+      });
   }
 
   // ---------- Resultados ----------
@@ -632,20 +852,19 @@ export default function TorneoDetalle({ id }: { id: string }) {
     const b = getBorrador(p);
     const nLocal = Number(b.golesLocal) || 0;
     const nVisitante = Number(b.golesVisitante) || 0;
+
+    // Si todavía no se mostró la sección opcional de goleadores y hubo goles,
+    // se la desplegamos para que puedan cargarlos si lo desean.
     if (!b.mostrandoGoleadores && (nLocal > 0 || nVisitante > 0)) {
       actualizarBorrador(p, { mostrandoGoleadores: true });
     } else {
-      if (
-        b.golesAsignadosLocal.length !== nLocal ||
-        b.golesAsignadosVisitante.length !== nVisitante
-      ) {
-        return;
-      }
+      // Al hacer clic por segunda vez (o si es 0-0), se confirma directamente
+      // la asignación de goleadores es opcional
       confirmarResultado(p);
     }
   }
 
-  function confirmarResultado(p: PartidoFixture) {
+    async function confirmarResultado(p: PartidoFixture) {
     const b = getBorrador(p);
     const nLocal = Number(b.golesLocal) || 0;
     const nVisitante = Number(b.golesVisitante) || 0;
@@ -653,6 +872,19 @@ export default function TorneoDetalle({ id }: { id: string }) {
       ...b.golesAsignadosLocal.map((jugador) => ({ jugador, equipoId: p.equipoLocalId })),
       ...b.golesAsignadosVisitante.map((jugador) => ({ jugador, equipoId: p.equipoVisitanteId })),
     ];
+
+    const esUUID = /^[0-9a-fA-F-]{36}$/.test(p.id);
+    if (esUUID && id) {
+      try {
+        await apiCargarResultado(id, p.id, {
+          marcadorLocal: nLocal,
+          marcadorVisitante: nVisitante,
+        });
+      } catch (err: any) {
+        alert(err.message || "Error al guardar el resultado en el servidor");
+        return;
+      }
+    }
 
     setFixture((prev) => {
       const nueva = prev.map((f) => ({
@@ -668,13 +900,22 @@ export default function TorneoDetalle({ id }: { id: string }) {
       }
       return nueva;
     });
-    setToastMensaje("Resultado guardado con éxito");
-    // TODO: conectar con el backend real para guardar el resultado.
+    setToastMensaje("Resultado guardado y ranking actualizado con éxito");
     setBorradores((prev) => {
       const copia = { ...prev };
       delete copia[p.id];
       return copia;
     });
+  }
+
+  if (cargandoTorneo) {
+    return (
+      <main className="bo-content wrap">
+        <section className="bo-card" style={{ textAlign: "center", padding: "3rem" }}>
+          <p className="bo-muted">Cargando torneo...</p>
+        </section>
+      </main>
+    );
   }
 
   if (!torneo) {
@@ -819,8 +1060,8 @@ export default function TorneoDetalle({ id }: { id: string }) {
                           <span>{eq.nombre}</span>
                         </div>
                       </td>
-                      <td className="bo-table-action">
-                        <div className="bo-table-action-group">
+                                            <td className="bo-table-action">
+                        <div className="bo-table-action-group" style={{ alignItems: "center" }}>
                           <button
                             type="button"
                             className="btn btn-outline-dark btn-sm"
@@ -838,6 +1079,7 @@ export default function TorneoDetalle({ id }: { id: string }) {
                           <button
                             type="button"
                             className="bo-icon-btn bo-icon-btn-danger"
+                            style={{ width: "31px", height: "31px" }}
                             aria-label={`Eliminar equipo ${eq.nombre}`}
                             title="Eliminar equipo"
                             onClick={() => setEquipoAEliminar(eq)}
@@ -885,7 +1127,7 @@ export default function TorneoDetalle({ id }: { id: string }) {
                     type="button"
                     className="fixture-jornada-btn"
                     disabled={indiceFechaFixture <= 0}
-                    onClick={() => setIndiceFechaFixture((prev) => prev - 1)}
+                    onClick={() => cambiarFechaFixture(indiceFechaFixture - 1)}
                     aria-label="Fecha anterior"
                   >
                     ← Anterior
@@ -898,7 +1140,7 @@ export default function TorneoDetalle({ id }: { id: string }) {
                     <select
                       className="fixture-jornada-select"
                       value={indiceFechaFixture}
-                      onChange={(e) => setIndiceFechaFixture(Number(e.target.value))}
+                      onChange={(e) => cambiarFechaFixture(Number(e.target.value))}
                       aria-label="Seleccionar fecha"
                     >
                       {fixtureOrdenado.map((f, i) => (
@@ -913,7 +1155,7 @@ export default function TorneoDetalle({ id }: { id: string }) {
                     type="button"
                     className="fixture-jornada-btn"
                     disabled={indiceFechaFixture >= fixtureOrdenado.length - 1}
-                    onClick={() => setIndiceFechaFixture((prev) => prev + 1)}
+                    onClick={() => cambiarFechaFixture(indiceFechaFixture + 1)}
                     aria-label="Fecha siguiente"
                   >
                     Siguiente →
@@ -1063,14 +1305,9 @@ export default function TorneoDetalle({ id }: { id: string }) {
                       const estaEditando = !p.jugado || b.editando;
                       const nLocal = Number(b.golesLocal) || 0;
                       const nVisitante = Number(b.golesVisitante) || 0;
-                      const faltaAsignarGoles =
-                        b.mostrandoGoleadores &&
-                        (b.golesAsignadosLocal.length !== nLocal ||
-                          b.golesAsignadosVisitante.length !== nVisitante);
                       const puedeGuardar =
                         b.golesLocal !== "" &&
-                        b.golesVisitante !== "" &&
-                        !faltaAsignarGoles;
+                        b.golesVisitante !== "";
                       const textoBoton = b.mostrandoGoleadores || (nLocal === 0 && nVisitante === 0)
                         ? "Confirmar resultado"
                         : "Guardar";
@@ -1313,56 +1550,105 @@ export default function TorneoDetalle({ id }: { id: string }) {
           </section>
         )}
 
-        {tab === "Participantes" && (
+                {tab === "Participantes" && (
   <>
     {/* Solo mostramos la sección de solicitudes pendientes si el torneo es privado */}
     {!(torneo.publico ?? true) && (
       <InscripcionesPendientes
         torneoId={torneo.id}
         onAceptar={(ins) => {
-          const nombre = `${ins.nombre} ${ins.apellido}`;
-          setParticipantes((prev) => (prev.includes(nombre) ? prev : [...prev, nombre]));
-          setToastMensaje(`Inscripción de ${nombre} aceptada`);
+          cargarParticipantes();
+          setToastMensaje(`Inscripción de ${ins.nombre} aceptada`);
+        }}
+        onRechazar={(ins) => {
+          setToastMensaje(`Inscripción de ${ins.nombre} rechazada`);
         }}
       />
     )}
 
     <section className="bo-card">
       <div className="bo-card-head" style={{ flexWrap: "wrap", gap: ".75rem" }}>
-        <h2>Jugadores ({participantes.length})</h2>
-        <input
-          type="text"
-          placeholder="Buscar jugador"
-          className="bo-input participantes-search"
-          value={busquedaParticipante}
-          onChange={(e) => handleCambioBusqueda(e.target.value)}
-        />
+        <div>
+          <h2>Participantes ({totalParticipantes})</h2>
+          <p className="bo-muted">
+            Jugadores inscriptos y confirmados en este torneo.
+          </p>
+        </div>
+        <div className="bo-search">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path d="M21 21l-4.3-4.3" />
+          </svg>
+          <input
+            type="search"
+            placeholder="Buscar por nombre o email..."
+            value={busquedaParticipante}
+            onChange={(e) => handleCambioBusqueda(e.target.value)}
+          />
+        </div>
       </div>
+
       <div className="bo-table-wrap">
-        <table className="bo-table participantes-table">
+        <table className="bo-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Participante</th>
+              <th>Email</th>
+              <th>Rol / Rol Torneo</th>
+              <th>Puntos</th>
+              <th className="bo-th-action">Acción</th>
+            </tr>
+          </thead>
           <tbody>
-            {participantesPaginados.map((nombre) => (
-              <tr key={nombre}>
-                <td style={{ fontWeight: 600 }}>{nombre}</td>
-                <td className="bo-table-action">
-                  <button
-                    type="button"
-                    className="bo-icon-btn bo-icon-btn-danger"
-                    aria-label={`Eliminar a ${nombre}`}
-                    title="Eliminar"
-                    onClick={() => setJugadorAEliminar(nombre)}
-                  >
-                    <TrashIcon />
-                  </button>
+            {cargandoParticipantes ? (
+              <tr>
+                <td colSpan={6} className="bo-table-empty">
+                  Cargando participantes...
                 </td>
               </tr>
-            ))}
-            {participantesFiltrados.length === 0 && (
+            ) : (
+              participantes.map((item, i) => {
+                const indice = (paginaParticipantes - 1) * JUGADORES_POR_PAGINA + i + 1;
+                const nombreCompleto = `${item.usuario.nombre} ${item.usuario.apellido || ""}`.trim();
+                return (
+                  <tr key={item.usuario.id}>
+                    <td>{indice}</td>
+                    <td className="bo-cell-title">{nombreCompleto}</td>
+                    <td>{item.usuario.email}</td>
+                    <td>
+                      {item.esOrganizador ? (
+                        <span className="bo-pill bo-pill-dorado">Organizador</span>
+                      ) : item.esSupervisor ? (
+                        <span className="bo-pill bo-pill-info">Supervisor</span>
+                      ) : (
+                        <span className="bo-pill bo-pill-gris">Jugador</span>
+                      )}
+                    </td>
+                    <td>{item.puntos} pts</td>
+                    <td className="bo-table-action">
+                      {!item.esOrganizador && (
+                        <button
+                          type="button"
+                          className="bo-icon-btn bo-icon-btn-danger"
+                          onClick={() => setParticipanteAEliminar(item)}
+                          title={`Dar de baja a ${nombreCompleto}`}
+                          aria-label={`Dar de baja a ${nombreCompleto}`}
+                        >
+                          <TrashIcon />
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+            {!cargandoParticipantes && participantes.length === 0 && (
               <tr>
-                <td colSpan={2} className="bo-table-empty">
+                <td colSpan={6} className="bo-table-empty">
                   {busquedaParticipante
-                    ? "No se encontraron jugadores que coincidan con la búsqueda."
-                    : "No hay jugadores inscriptos en este torneo."}
+                    ? "No se encontraron participantes que coincidan con la búsqueda."
+                    : "No hay participantes inscriptos en este torneo."}
                 </td>
               </tr>
             )}
@@ -1373,7 +1659,7 @@ export default function TorneoDetalle({ id }: { id: string }) {
       <Paginacion
         paginaActual={paginaParticipantes}
         totalPaginas={totalPaginasParticipantes}
-        totalElementos={participantesFiltrados.length}
+        totalElementos={totalParticipantes}
         porPagina={JUGADORES_POR_PAGINA}
         onCambiarPagina={(pag) => setPaginaParticipantes(pag)}
       />
@@ -2012,35 +2298,39 @@ export default function TorneoDetalle({ id }: { id: string }) {
       )}
 
       {/* Modal: confirmar eliminación de participante */}
-      {jugadorAEliminar && (
-        <div className="modal-overlay" onClick={() => setJugadorAEliminar(null)}>
+      {participanteAEliminar && (
+        <div className="modal-overlay" onClick={() => setParticipanteAEliminar(null)}>
           <div
             className="modal-card"
             role="dialog"
             aria-modal="true"
-            aria-label="Eliminar participante"
+            aria-label="Dar de baja participante"
             onClick={(e) => e.stopPropagation()}
           >
             <button
               type="button"
               className="modal-close"
               aria-label="Cerrar"
-              onClick={() => setJugadorAEliminar(null)}
+              onClick={() => setParticipanteAEliminar(null)}
             >
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M6 6l12 12M18 6L6 18" />
               </svg>
             </button>
-            <h3>Eliminar participante</h3>
+            <h3>¿Dar de baja participante?</h3>
             <p>
-              ¿Estás seguro de que querés eliminar a <strong>{jugadorAEliminar}</strong> de este
-              torneo? Esta acción no se puede deshacer.
+              Estás por dar de baja a{" "}
+              <strong>
+                {participanteAEliminar.usuario.nombre} {participanteAEliminar.usuario.apellido || ""}
+              </strong>{" "}
+              ({participanteAEliminar.usuario.email}) del torneo.
             </p>
             <div className="modal-form-actions">
               <button
                 type="button"
                 className="btn btn-outline-dark"
-                onClick={() => setJugadorAEliminar(null)}
+                onClick={() => setParticipanteAEliminar(null)}
+                disabled={eliminandoParticipante}
               >
                 Cancelar
               </button>
@@ -2048,8 +2338,9 @@ export default function TorneoDetalle({ id }: { id: string }) {
                 type="button"
                 className="btn btn-danger"
                 onClick={confirmarEliminarParticipante}
+                disabled={eliminandoParticipante}
               >
-                Eliminar
+                {eliminandoParticipante ? "Dando de baja..." : "Dar de baja"}
               </button>
             </div>
           </div>

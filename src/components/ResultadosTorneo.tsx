@@ -130,13 +130,13 @@ export default function ResultadosTorneo({
     const b = getBorrador(p);
     const nL = Number(b.golesLocal) || 0;
     const nV = Number(b.golesVisitante) || 0;
-    const coincide = b.asignadosLocal.length === nL && b.asignadosVisitante.length === nV;
     if (nL + nV === 0) {
       confirmar(p);
-    } else if (!b.mostrandoGoleadores || !coincide) {
-      // Si falta/sobra algún gol asignado, mostramos el selector en vez de guardar.
+    } else if (!b.mostrandoGoleadores) {
+      // Primera pulsación: mostramos el selector opcional de goleadores
       actualizar(p, { mostrandoGoleadores: true });
     } else {
+      // Segunda pulsación: confirmamos el resultado (asignar goleadores es opcional)
       confirmar(p);
     }
   }
@@ -146,11 +146,11 @@ export default function ResultadosTorneo({
     return [...fixture].sort((a, b) => a.numero - b.numero);
   }, [fixture]);
 
-  // Fecha por defecto: la primera con partidos pendientes o la última disponible
+  // Fecha por defecto: la primera con partidos pendientes o la Fecha 1
   const indicePorDefecto = useMemo(() => {
     if (fixtureOrdenado.length === 0) return 0;
     const primeraPendiente = fixtureOrdenado.findIndex((f) => f.partidos.some((p) => !p.jugado));
-    return primeraPendiente !== -1 ? primeraPendiente : fixtureOrdenado.length - 1;
+    return primeraPendiente !== -1 ? primeraPendiente : 0;
   }, [fixtureOrdenado]);
 
   const [indiceFecha, setIndiceFecha] = useState(() => indicePorDefecto);
@@ -224,7 +224,7 @@ export default function ResultadosTorneo({
                 const nV = Number(b.golesVisitante) || 0;
                 const puedeGuardar = b.golesLocal !== "" && b.golesVisitante !== "";
                 const coincide = b.asignadosLocal.length === nL && b.asignadosVisitante.length === nV;
-                const textoBoton = nL + nV === 0 || (b.mostrandoGoleadores && coincide) ? "Confirmar resultado" : "Guardar";
+                const textoBoton = nL + nV === 0 || b.mostrandoGoleadores ? "Confirmar resultado" : "Guardar";
                 const mostrarPanel = editando && b.mostrandoGoleadores && (nL > 0 || nV > 0 || b.asignadosLocal.length > 0 || b.asignadosVisitante.length > 0);
 
                 return (

@@ -63,9 +63,10 @@ export default function NuevoTorneoPage() {
 
     try {
       // Llamada a la API real del backend (POST /torneos)
-      await apiCrearTorneo({
+      const res = await apiCrearTorneo({
         nombre: nombreLimpio,
         deporteId: DEPORTES_MAP[deporte] || "11111111-1111-4111-8111-111111111111",
+        plantillaId: "738d4ffd-09da-4597-a76c-ce39b269275b",
         formato: "liga",
         visibilidad,
         cantidadRondas: 5,
@@ -73,6 +74,14 @@ export default function NuevoTorneoPage() {
         complejo: direccionLimpia || undefined,
         puestosConPremio: cantidadGanadores,
       });
+
+      if (res?.id) {
+        try {
+          localStorage.setItem(`torneo_cierre_${res.id}`, cierre);
+        } catch (e) {
+          console.error("Error al guardar config de cierre:", e);
+        }
+      }
 
       router.push("/backoffice/torneos?creado=1");
     } catch (err: any) {

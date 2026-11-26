@@ -30,11 +30,11 @@ export default function FixtureTorneo({
 
   // Buscar la fecha más relevante para arrancar:
   // 1) La primera fecha que tenga partidos pendientes por jugar (la fecha en curso).
-  // 2) O si ya se jugaron todas, la última fecha disponible.
+  // 2) O si no hay partidos o ya se jugaron todas, arranca en la Fecha 1 (índice 0).
   const indicePorDefecto = useMemo(() => {
     if (fixtureOrdenado.length === 0) return 0;
     const primeraPendiente = fixtureOrdenado.findIndex((f) => f.partidos.some((p) => !p.jugado));
-    return primeraPendiente !== -1 ? primeraPendiente : fixtureOrdenado.length - 1;
+    return primeraPendiente !== -1 ? primeraPendiente : 0;
   }, [fixtureOrdenado]);
 
   const [indiceFecha, setIndiceFecha] = useState(() => indicePorDefecto);

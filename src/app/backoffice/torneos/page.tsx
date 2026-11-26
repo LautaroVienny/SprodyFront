@@ -183,7 +183,12 @@ function TorneosContenido() {
     setDeporte(t.deporte);
     setVisibilidad(t.publico ?? true ? "publico" : "privado");
     setPuntuacion("Clásica");
-    setCierre("30 min antes del arranque");
+    let cierreGuardado = "30 min antes del arranque";
+    try {
+      const cfg = localStorage.getItem(`torneo_cierre_${t.id}`);
+      if (cfg) cierreGuardado = cfg;
+    } catch {}
+    setCierre(cierreGuardado);
     setPremios(
       t.cantidadGanadores === 3
         ? "Primero, segundo y tercero"
@@ -238,23 +243,30 @@ function TorneosContenido() {
         complejo: direccionLimpia || null,
         puestosConPremio: cantidadGanadores,
       });
+      try {
+        localStorage.setItem(`torneo_cierre_${torneoEditando.id}`, cierre);
+      } catch (e) {
+        console.error("Error al guardar config de cierre:", e);
+      }
+      await cargarTorneos();
+    } else {
+      // Actualizamos el estado de la vista para reflejar los cambios en pantalla (torneos mock)
+      const datosActualizados: Partial<Torneo> = {
+        nombre: nombreLimpio,
+        deporte,
+        publico: esPublico,
+        costoInscripcion: esPublico ? undefined : costoLimpio || undefined,
+        aliasTransferencia: esPublico ? undefined : aliasLimpio || undefined,
+        ciudad: ciudadLimpia || undefined,
+        direccion: direccionLimpia || undefined,
+        cantidadGanadores,
+        pozo: esPublico
+          ? pozoLimpio || "Sin pozo monetario"
+          : calcularPozo(costoLimpio || undefined, torneoEditando.jugadores),
+      };
+      actualizarTorneo(torneoEditando.id, datosActualizados);
+      setTorneosList([...TORNEOS]);
     }
-    // Actualizamos el estado de la vista para reflejar los cambios en pantalla
-    const datosActualizados: Partial<Torneo> = {
-      nombre: nombreLimpio,
-      deporte,
-      publico: esPublico,
-      costoInscripcion: esPublico ? undefined : costoLimpio || undefined,
-      aliasTransferencia: esPublico ? undefined : aliasLimpio || undefined,
-      ciudad: ciudadLimpia || undefined,
-      direccion: direccionLimpia || undefined,
-      cantidadGanadores,
-      pozo: esPublico
-        ? pozoLimpio || "Sin pozo monetario"
-        : calcularPozo(costoLimpio || undefined, torneoEditando.jugadores),
-    };
-    actualizarTorneo(torneoEditando.id, datosActualizados);
-    setTorneosList([...TORNEOS]);
     setToastMensaje("Cambios guardados con éxito");
     cerrarEditar();
   } catch (err: any) {

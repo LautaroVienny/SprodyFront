@@ -1948,9 +1948,24 @@ select.bo-input {
   font-size: 0.76rem;
 }
 
-.ranking-mi-posicion-banner .puntos-badge {
-  font-weight: 700;
-  font-size: 0.85rem;
-  color: var(--carbon);
+.ranking-col-puesto {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  white-space: nowrap;
 }
+
+.ranking-col-puesto .puesto-numero {
+  font-weight: 700;
+  color: var(--carbon);
+  display: inline-block;
+}
+
+.ranking-col-puesto .puesto-medalla {
+  font-size: 1.15rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+}
+
 

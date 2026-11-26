@@ -266,7 +266,11 @@ export async function apiListarSolicitudes(
   if (!res.ok) {
     throw new Error(data.message || "Error al obtener las solicitudes");
   }
-  return data;
+  // Compatibilidad: el backend ahora devuelve { data: [...], meta: {...} }
+  if (data && Array.isArray(data.data)) {
+    return data.data;
+  }
+  return Array.isArray(data) ? data : [];
 }
 
 // Aceptar solicitud de ingreso (ADMIN o SUPERVISOR)
@@ -384,6 +388,177 @@ export async function apiListarPosiciones(
   const data = await res.json();
   if (!res.ok) {
     throw new Error(data.message || "Error al obtener las posiciones");
+  }
+  return data;
+}
+
+// Lista los participantes de un torneo
+export async function apiListarParticipantes(
+  torneoId: string,
+  params?: { page?: number; limit?: number; busqueda?: string }
+): Promise<import("./types/torneos").ParticipantesPageResponse> {
+  const query = new URLSearchParams();
+  if (params?.page) query.append("page", String(params.page));
+  if (params?.limit) query.append("limit", String(params.limit));
+  if (params?.busqueda) query.append("busqueda", params.busqueda);
+
+  const qs = query.toString();
+  const url = `${API_URL}/torneos/${torneoId}/participantes${qs ? `?${qs}` : ""}`;
+
+  const res = await fetch(url, {
+    method: "GET",
+    credentials: "include",
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.message || "Error al obtener los participantes");
+  }
+  return data;
+}
+
+// Da de baja a un participante del torneo
+export async function apiEliminarParticipante(
+  torneoId: string,
+  usuarioId: string
+): Promise<void> {
+  const url = `${API_URL}/torneos/${torneoId}/participantes/${usuarioId}`;
+  const res = await fetch(url, {
+    method: "DELETE",
+    credentials: "include",
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.message || "Error al dar de baja al participante");
+  }
+}
+
+// Lista los equipos de un torneo
+export async function apiListarEquipos(torneoId: string): Promise<import("./types/torneos").EquipoResponse[]> {
+  const url = `${API_URL}/torneos/${torneoId}/equipos`;
+  const res = await fetch(url, {
+    method: "GET",
+    credentials: "include",
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.message || "Error al obtener los equipos");
+  }
+  return data;
+}
+
+// Agrega un nuevo equipo al torneo
+export async function apiCrearEquipo(
+  torneoId: string,
+  payload: import("./types/torneos").CrearEquipoPayload
+): Promise<import("./types/torneos").EquipoResponse> {
+  const url = `${API_URL}/torneos/${torneoId}/equipos`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.message || "Error al agregar el equipo");
+  }
+  return data;
+}
+
+// Obtiene los partidos de una jornada del fixture
+export async function apiListarPartidos(
+  torneoId: string,
+  jornada?: number
+): Promise<import("./types/torneos").MatchdayResponse> {
+  const url = jornada
+    ? `${API_URL}/torneos/${torneoId}/partidos?jornada=${jornada}`
+    : `${API_URL}/torneos/${torneoId}/partidos`;
+  const res = await fetch(url, {
+    method: "GET",
+    credentials: "include",
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.message || "Error al obtener los partidos");
+  }
+  return data;
+}
+
+// Crea un partido en una jornada determinada
+export async function apiCrearPartido(
+  torneoId: string,
+  numeroRonda: number,
+  payload: import("./types/torneos").CrearPartidoPayload
+): Promise<import("./types/torneos").MatchItemResponse> {
+  const url = `${API_URL}/torneos/${torneoId}/rondas/${numeroRonda}/partidos`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.message || "Error al crear el partido");
+  }
+  return data;
+}
+
+// Carga o corrige el resultado de un partido (ADMIN o SUPERVISOR)
+export async function apiCargarResultado(
+  torneoId: string,
+  partidoId: string,
+  payload: import("./types/torneos").CargarResultadoPayload
+): Promise<import("./types/torneos").ResultadoResponse> {
+  const url = `${API_URL}/torneos/${torneoId}/partidos/${partidoId}/resultado`;
+  const res = await fetch(url, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.message || "Error al cargar el resultado");
+  }
+  return data;
+}
+
+// Obtiene los pronósticos del usuario actual para el torneo
+export async function apiListarMisPronosticos(
+  torneoId: string,
+  jornada?: number
+): Promise<import("./types/torneos").MyPredictionsResponse> {
+  const url = jornada
+    ? `${API_URL}/torneos/${torneoId}/pronosticos/mios?jornada=${jornada}`
+    : `${API_URL}/torneos/${torneoId}/pronosticos/mios`;
+  const res = await fetch(url, {
+    method: "GET",
+    credentials: "include",
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.message || "Error al obtener mis pronósticos");
+  }
+  return data;
+}
+
+// Guarda o actualiza un pronóstico individual (JUGADOR o SUPERVISOR)
+export async function apiGuardarPronostico(
+  torneoId: string,
+  partidoId: string,
+  payload: import("./types/torneos").UpsertPredictionPayload
+): Promise<import("./types/torneos").PredictionItemResponse> {
+  const url = `${API_URL}/torneos/${torneoId}/partidos/${partidoId}/pronostico`;
+  const res = await fetch(url, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.message || "Error al guardar el pronóstico");
   }
   return data;
 }

@@ -1,6 +1,7 @@
 export interface CrearTorneoPayload {
   nombre: string;
   deporteId: string;
+  plantillaId?: string;
   formato: "liga" | "eliminacion" | "grupos";
   visibilidad: "publico" | "privado";
   cantidadRondas: number;
@@ -64,6 +65,12 @@ export interface SolicitudIngresoResponse {
   usuario?: {
     nombre: string;
     apellido?: string | null;
+    email: string;
+  };
+  solicitante?: {
+    id: string;
+    nombre: string;
+    apellido: string | null;
     email: string;
   };
 }
@@ -140,4 +147,112 @@ export interface StandingItem {
 export interface StandingPageResponse {
   data: StandingItem[];
   meta: TorneoPaginationMeta;
+}
+
+export interface ParticipanteUser {
+  id: string;
+  nombre: string;
+  apellido: string | null;
+  email: string;
+}
+
+export interface ParticipanteItem {
+  usuario: ParticipanteUser;
+  fechaAlta: string;
+  puntos: number;
+  puesto: number | null;
+  esOrganizador: boolean;
+  esSupervisor: boolean;
+}
+
+export interface ParticipantesPageResponse {
+  data: ParticipanteItem[];
+  meta: TorneoPaginationMeta;
+}
+
+export interface EquipoResponse {
+  id: string;
+  nombre: string;
+}
+
+export interface CrearEquipoPayload {
+  nombre: string;
+}
+
+export interface MatchTeamItem {
+  id: string;
+  nombre: string;
+}
+
+export interface MatchItemResponse {
+  id: string;
+  jornada: number;
+  fecha: string | null;
+  estado: "pendiente" | "jugado";
+  local: MatchTeamItem;
+  visitante: MatchTeamItem;
+  marcadorLocal: number | null;
+  marcadorVisitante: number | null;
+  cierrePronosticos: string | null;
+  pronosticosAbiertos: boolean;
+}
+
+export interface RoundSummaryItem {
+  numero: number;
+  partidos: number;
+  pendientes: number;
+}
+
+export interface MatchdayResponse {
+  data: MatchItemResponse[];
+  meta: {
+    jornada: number;
+    totalJornadas: number;
+    jornadas: RoundSummaryItem[];
+  };
+}
+
+export interface CrearPartidoPayload {
+  localId: string;
+  visitanteId: string;
+  fecha?: string | null;
+}
+
+export interface CargarResultadoPayload {
+  marcadorLocal: number;
+  marcadorVisitante: number;
+}
+
+export interface ResultadoResponse {
+  partido: MatchItemResponse;
+  pronosticosEvaluados: number;
+  posicionesActualizadas: number;
+  correccion: boolean;
+}
+
+export interface PredictionItemResponse {
+  id: string;
+  partidoId: string;
+  marcadorLocal: number;
+  marcadorVisitante: number;
+  puntosObtenidos: number | null;
+  cargadoPorSupervisor: boolean;
+  actualizadoEn: string;
+  creado: boolean;
+}
+
+export interface MyPredictionRowResponse {
+  partido: MatchItemResponse;
+  pronostico: PredictionItemResponse | null;
+  cerrado: boolean;
+}
+
+export interface MyPredictionsResponse {
+  items: MyPredictionRowResponse[];
+}
+
+export interface UpsertPredictionPayload {
+  marcadorLocal: number;
+  marcadorVisitante: number;
+  usuarioId?: string;
 }
