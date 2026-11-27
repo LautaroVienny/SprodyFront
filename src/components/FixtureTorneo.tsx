@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import type { Equipo, Fecha, Goleador } from "@/data/torneos";
+import type { Equipo, Fecha, Goleador, PartidoFixture } from "@/data/torneos";
 import Escudo from "@/components/Escudo";
 
 function agruparGoleadores(goleadores: Goleador[], equipoId: string): [string, number][] {
@@ -17,10 +17,14 @@ export default function FixtureTorneo({
   fixture,
   equipos,
   onAgregarPartido,
+  onEditarPartido,
+  onEliminarPartido,
 }: {
   fixture: Fecha[];
   equipos: Equipo[];
   onAgregarPartido?: () => void;
+  onEditarPartido?: (p: PartidoFixture) => void;
+  onEliminarPartido?: (p: PartidoFixture) => void;
 }) {
   const equipoPorId = (id: string) => equipos.find((e) => e.id === id);
   // Fixture ordenado cronológicamente (Fecha 1, Fecha 2, ...)
@@ -137,11 +141,45 @@ export default function FixtureTorneo({
                       </div>
                     </div>
 
-                    <div className="fixture-estado">
+                    <div className="fixture-estado" style={{ display: "flex", alignItems: "center", gap: ".5rem" }}>
                       {p.jugado ? (
                         <span className="bo-pill bo-pill-dark">Finalizado</span>
                       ) : (
-                        <span className="fixture-cierre-pill">{p.cierre}</span>
+                        <>
+                          <span className="fixture-cierre-pill">{p.cierre}</span>
+                          {(onEditarPartido || onEliminarPartido) && (
+                            <div style={{ display: "flex", gap: ".25rem", marginLeft: ".25rem" }}>
+                              {onEditarPartido && (
+                                <button
+                                  type="button"
+                                  className="resultado-editar-btn"
+                                  title="Editar partido"
+                                  aria-label="Editar partido"
+                                  onClick={() => onEditarPartido(p)}
+                                >
+                                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                                    <path d="M4 20h4L19.5 8.5a2 2 0 0 0 0-2.8l-1.2-1.2a2 2 0 0 0-2.8 0L4 16v4z" />
+                                    <path d="M13.5 6.5l3 3" />
+                                  </svg>
+                                </button>
+                              )}
+                              {onEliminarPartido && (
+                                <button
+                                  type="button"
+                                  className="resultado-editar-btn"
+                                  style={{ color: "#c83b31" }}
+                                  title="Eliminar partido"
+                                  aria-label="Eliminar partido"
+                                  onClick={() => onEliminarPartido(p)}
+                                >
+                                  <svg viewBox="0 0 24 24" aria-hidden="true" width="16" height="16">
+                                    <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+                                  </svg>
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </>
                       )}
                     </div>
 

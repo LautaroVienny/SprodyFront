@@ -25,6 +25,7 @@ import {
   apiCrearEquipo,
   apiListarPartidos,
   apiCrearPartido,
+  apiEditarPartido,
   apiCargarResultado
 } from "@/lib/api";
 import type { StandingItem, ParticipanteItem } from "@/lib/types/torneos";
@@ -263,69 +264,105 @@ export default function TorneoDetalle({ id }: { id: string }) {
     cargarEquipos();
   }, [id]);
 
-  const cargarPartidosFixture = (jornada?: number) => {
+  const adaptarPartidos = (partidos: any[]): PartidoFixture[] => {
+    return partidos.map((m) => {
+      let fechaStr = "A confirmar";
+      let horaStr = "--:--";
+      let cierreStr = "";
+      if (m.fecha) {
+        const d = new Date(m.fecha);
+        fechaStr = d.toLocaleDateString("es-AR", { weekday: "short", day: "numeric", month: "short" });
+        horaStr = d.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" });
+
+        let cfgCierre: string | null = null;
+        try {
+          cfgCierre = localStorage.getItem(`torneo_cierre_${id}`);
+        } catch {}
+        cierreStr = calcularCierreTexto(d, cfgCierre);
+      }
+      return {
+        id: m.id,
+        equipoLocalId: m.local.id,
+        equipoVisitanteId: m.visitante.id,
+        fecha: fechaStr,
+        hora: horaStr,
+        cierre: cierreStr,
+        jugado: m.estado === "jugado",
+        golesLocal: m.marcadorLocal ?? undefined,
+        golesVisitante: m.marcadorVisitante ?? undefined,
+      };
+    });
+  };
+
+  const cargarPartidosFixture = async (jornada?: number) => {
     if (!id) return;
-    apiListarPartidos(id, jornada)
-      .then((res) => {
-        if (!res.data) return;
-        const jornadaActual = res.meta.jornada;
-        const partidosAdaptados: PartidoFixture[] = res.data.map((m) => {
-          let fechaStr = "A confirmar";
-          let horaStr = "--:--";
-          let cierreStr = "";
-          if (m.fecha) {
-            const d = new Date(m.fecha);
-            fechaStr = d.toLocaleDateString("es-AR", { weekday: "short", day: "numeric", month: "short" });
-            horaStr = d.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" });
+    try {
+      const res = await apiListarPartidos(id, jornada);
+      if (!res.data) return;
+      const jornadaActual = res.meta.jornada;
+      const partidosAdaptados = adaptarPartidos(res.data);
 
-            let cfgCierre: string | null = null;
-            try {
-              cfgCierre = localStorage.getItem(`torneo_cierre_${id}`);
-            } catch {}
-            cierreStr = calcularCierreTexto(d, cfgCierre);
+      const jornadasConPartidos = res.meta.jornadas.filter((j) => j.partidos > 0 || j.numero === 1);
+
+      // Si no se especificó jornada (carga inicial), cargamos en paralelo el resto de las jornadas con partidos
+      // para que la tabla de posiciones y resultados tengan todos los partidos disponibles
+      let todasLasJornadas: Fecha[] = [];
+      if (!jornada && jornadasConPartidos.length > 1) {
+        const otrasJornadas = jornadasConPartidos.filter((j) => j.numero !== jornadaActual && j.partidos > 0);
+        const resultadosOtras = await Promise.allSettled(
+          otrasJornadas.map((j) => apiListarPartidos(id, j.numero))
+        );
+
+        todasLasJornadas = jornadasConPartidos.map((j) => {
+          if (j.numero === jornadaActual) {
+            return { numero: j.numero, partidos: partidosAdaptados };
           }
-          return {
-            id: m.id,
-            equipoLocalId: m.local.id,
-            equipoVisitanteId: m.visitante.id,
-            fecha: fechaStr,
-            hora: horaStr,
-            cierre: cierreStr,
-            jugado: m.estado === "jugado",
-            golesLocal: m.marcadorLocal ?? undefined,
-            golesVisitante: m.marcadorVisitante ?? undefined,
-          };
+          const hallado = resultadosOtras.find(
+            (r) => r.status === "fulfilled" && r.value.meta.jornada === j.numero
+          );
+          if (hallado && hallado.status === "fulfilled" && hallado.value.data) {
+            return { numero: j.numero, partidos: adaptarPartidos(hallado.value.data) };
+          }
+          return { numero: j.numero, partidos: [] };
         });
-
-        // Solo incluimos jornadas que realmente tengan partidos creados o la jornada 1
-        const jornadasConPartidos = res.meta.jornadas.filter((j) => j.partidos > 0 || j.numero === 1);
-        const todasLasJornadas: Fecha[] = jornadasConPartidos.map((j) => ({
-          numero: j.numero,
-          partidos: j.numero === jornadaActual ? partidosAdaptados : [],
-        }));
-
-        if (todasLasJornadas.length === 0) {
-          todasLasJornadas.push({ numero: 1, partidos: partidosAdaptados });
-        }
-
-        setFixture(todasLasJornadas);
-        const idx = todasLasJornadas.findIndex((f) => f.numero === jornadaActual);
+      } else {
+        // Si se pide una jornada puntual, actualizamos esa jornada en el fixture preservando las demás
+        setFixture((prev) => {
+          if (prev.length === 0) {
+            return [{ numero: jornadaActual, partidos: partidosAdaptados }];
+          }
+          const existe = prev.some((f) => f.numero === jornadaActual);
+          if (existe) {
+            return prev.map((f) => (f.numero === jornadaActual ? { ...f, partidos: partidosAdaptados } : f));
+          }
+          return [...prev, { numero: jornadaActual, partidos: partidosAdaptados }];
+        });
+        const idx = fixtureOrdenado.findIndex((f) => f.numero === jornadaActual);
         if (idx !== -1) {
           setIndiceFechaFixture(idx);
           setIndiceFechaResultados(idx);
         }
-      })
-      .catch((err) => {
-        // Si aún no tiene jornadas o da 404, arranca vacío
-        console.warn("No se encontraron partidos para la jornada:", err);
-      });
+        return;
+      }
+
+      if (todasLasJornadas.length === 0) {
+        todasLasJornadas.push({ numero: 1, partidos: partidosAdaptados });
+      }
+
+      setFixture(todasLasJornadas);
+      const idx = todasLasJornadas.findIndex((f) => f.numero === jornadaActual);
+      if (idx !== -1) {
+        setIndiceFechaFixture(idx);
+        setIndiceFechaResultados(idx);
+      }
+    } catch (err) {
+      console.warn("No se encontraron partidos para la jornada:", err);
+    }
   };
 
   useEffect(() => {
-    if (tab === "Fixture" || tab === "Resultados") {
-      cargarPartidosFixture();
-    }
-  }, [id, tab]);
+    cargarPartidosFixture();
+  }, [id]);
 
     // Estado de participantes reales traídos del backend
   const [participantes, setParticipantes] = useState<ParticipanteItem[]>([]);
@@ -411,6 +448,14 @@ export default function TorneoDetalle({ id }: { id: string }) {
 
   function cambiarFechaFixture(nuevoIndice: number) {
     setIndiceFechaFixture(nuevoIndice);
+    const jornadaDestino = fixtureOrdenado[nuevoIndice]?.numero;
+    if (jornadaDestino) {
+      cargarPartidosFixture(jornadaDestino);
+    }
+  }
+
+  function cambiarFechaResultados(nuevoIndice: number) {
+    setIndiceFechaResultados(nuevoIndice);
     const jornadaDestino = fixtureOrdenado[nuevoIndice]?.numero;
     if (jornadaDestino) {
       cargarPartidosFixture(jornadaDestino);
@@ -784,6 +829,8 @@ export default function TorneoDetalle({ id }: { id: string }) {
 
   // ---------- "Agregar partido" ----------
   const [modalPartidoAbierto, setModalPartidoAbierto] = useState(false);
+  const [partidoEditandoId, setPartidoEditandoId] = useState<string | null>(null);
+  const [partidoAEliminar, setPartidoAEliminar] = useState<PartidoFixture | null>(null);
   const [plLocalId, setPlLocalId] = useState("");
   const [plVisitanteId, setPlVisitanteId] = useState("");
   const [plFechaNum, setPlFechaNum] = useState("nueva");
@@ -791,6 +838,7 @@ export default function TorneoDetalle({ id }: { id: string }) {
   const [plError, setPlError] = useState<string | null>(null);
 
   function abrirNuevoPartido() {
+    setPartidoEditandoId(null);
     setPlLocalId("");
     setPlVisitanteId("");
     // Por defecto sugerir la última fecha creada (la más alta) o "nueva"
@@ -801,8 +849,19 @@ export default function TorneoDetalle({ id }: { id: string }) {
     setModalPartidoAbierto(true);
   }
 
+  function abrirEditarPartido(p: PartidoFixture) {
+    setPartidoEditandoId(p.id);
+    setPlLocalId(p.equipoLocalId);
+    setPlVisitanteId(p.equipoVisitanteId);
+    setPlFechaNum(String(fechaActualFixture?.numero ?? 1));
+    setPlDatetime("");
+    setPlError(null);
+    setModalPartidoAbierto(true);
+  }
+
   function cerrarNuevoPartido() {
     setModalPartidoAbierto(false);
+    setPartidoEditandoId(null);
   }
 
   function handleCrearPartido(e: React.FormEvent) {
@@ -816,15 +875,35 @@ export default function TorneoDetalle({ id }: { id: string }) {
       setPlError("El equipo local y el visitante no pueden ser el mismo.");
       return;
     }
+
+    const fechaNumero =
+      plFechaNum === "nueva"
+        ? (fixture.length > 0 ? Math.max(...fixture.map((f) => f.numero)) + 1 : 1)
+        : Number(plFechaNum);
+
+    const fechaIso = plDatetime ? new Date(plDatetime).toISOString() : undefined;
+
+    if (partidoEditandoId) {
+      apiEditarPartido(id, partidoEditandoId, {
+        localId: plLocalId,
+        visitanteId: plVisitanteId,
+        fecha: fechaIso,
+      })
+        .then(() => {
+          toast.exito("Partido modificado con éxito");
+          cerrarNuevoPartido();
+          cargarPartidosFixture(fechaNumero);
+        })
+        .catch((err) => {
+          setPlError(err.message || "Error al modificar el partido");
+        });
+      return;
+    }
+
     if (!plDatetime) {
       setPlError("Elegí la fecha y hora del partido.");
       return;
     }
-
-        const fechaNumero =
-      plFechaNum === "nueva"
-        ? (fixture.length > 0 ? Math.max(...fixture.map((f) => f.numero)) + 1 : 1)
-        : Number(plFechaNum);
 
     apiCrearPartido(id, fechaNumero, {
       localId: plLocalId,
@@ -839,6 +918,18 @@ export default function TorneoDetalle({ id }: { id: string }) {
       .catch((err) => {
         setPlError(err.message || "Error al crear el partido");
       });
+  }
+
+  function confirmarEliminarPartido() {
+    if (!partidoAEliminar) return;
+    setFixture((prev) =>
+      prev.map((f) => ({
+        ...f,
+        partidos: f.partidos.filter((p) => p.id !== partidoAEliminar.id),
+      }))
+    );
+    toast.exito("Partido eliminado con éxito");
+    setPartidoAEliminar(null);
   }
 
   // ---------- Resultados ----------
@@ -1210,11 +1301,39 @@ export default function TorneoDetalle({ id }: { id: string }) {
                             </div>
                           </div>
 
-                          <div className="fixture-estado">
+                          <div className="fixture-estado" style={{ display: "flex", alignItems: "center", gap: ".5rem" }}>
                             {p.jugado ? (
                               <span className="bo-pill bo-pill-dark">Finalizado</span>
                             ) : (
-                              <span className="fixture-cierre-pill">{p.cierre}</span>
+                              <>
+                                <span className="fixture-cierre-pill">{p.cierre}</span>
+                                <div style={{ display: "flex", gap: ".25rem", marginLeft: ".25rem" }}>
+                                  <button
+                                    type="button"
+                                    className="resultado-editar-btn"
+                                    title="Editar partido"
+                                    aria-label="Editar partido"
+                                    onClick={() => abrirEditarPartido(p)}
+                                  >
+                                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                                      <path d="M4 20h4L19.5 8.5a2 2 0 0 0 0-2.8l-1.2-1.2a2 2 0 0 0-2.8 0L4 16v4z" />
+                                      <path d="M13.5 6.5l3 3" />
+                                    </svg>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="resultado-editar-btn"
+                                    style={{ color: "#c83b31" }}
+                                    title="Eliminar partido"
+                                    aria-label="Eliminar partido"
+                                    onClick={() => setPartidoAEliminar(p)}
+                                  >
+                                    <svg viewBox="0 0 24 24" aria-hidden="true" width="16" height="16">
+                                      <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+                                    </svg>
+                                  </button>
+                                </div>
+                              </>
                             )}
                           </div>
 
@@ -1265,7 +1384,7 @@ export default function TorneoDetalle({ id }: { id: string }) {
                     type="button"
                     className="fixture-jornada-btn"
                     disabled={indiceFechaResultados <= 0}
-                    onClick={() => setIndiceFechaResultados((prev) => prev - 1)}
+                    onClick={() => cambiarFechaResultados(indiceFechaResultados - 1)}
                     aria-label="Fecha anterior"
                   >
                     ← Anterior
@@ -1278,7 +1397,7 @@ export default function TorneoDetalle({ id }: { id: string }) {
                     <select
                       className="fixture-jornada-select"
                       value={indiceFechaResultados}
-                      onChange={(e) => setIndiceFechaResultados(Number(e.target.value))}
+                      onChange={(e) => cambiarFechaResultados(Number(e.target.value))}
                       aria-label="Seleccionar fecha"
                     >
                       {fixtureOrdenado.map((f, i) => (
@@ -1293,7 +1412,7 @@ export default function TorneoDetalle({ id }: { id: string }) {
                     type="button"
                     className="fixture-jornada-btn"
                     disabled={indiceFechaResultados >= fixtureOrdenado.length - 1}
-                    onClick={() => setIndiceFechaResultados((prev) => prev + 1)}
+                    onClick={() => cambiarFechaResultados(indiceFechaResultados + 1)}
                     aria-label="Fecha siguiente"
                   >
                     Siguiente →
@@ -1827,11 +1946,11 @@ export default function TorneoDetalle({ id }: { id: string }) {
               <table className="bo-table">
                 <thead>
                   <tr>
-                    <th style={{ width: "50px", textAlign: "center" }}>#</th>
+                    <th>Puesto</th>
                     <th>Jugador</th>
-                    <th style={{ textAlign: "center" }}>PTS</th>
-                    <th style={{ textAlign: "center" }}>Premio</th>
-                    <th aria-hidden="true" style={{ textAlign: "right" }}></th>
+                    <th>Puntos</th>
+                    <th>Aciertos exactos</th>
+                    <th>Aciertos ganador</th>
                   </tr>
                 </thead>
                                 <tbody>
@@ -2089,7 +2208,7 @@ export default function TorneoDetalle({ id }: { id: string }) {
             className="modal-card modal-form"
             role="dialog"
             aria-modal="true"
-            aria-label="Agregar partido"
+            aria-label={partidoEditandoId ? "Editar partido" : "Agregar partido"}
             onClick={(e) => e.stopPropagation()}
           >
             <button type="button" className="modal-close" aria-label="Cerrar" onClick={cerrarNuevoPartido}>
@@ -2098,7 +2217,7 @@ export default function TorneoDetalle({ id }: { id: string }) {
               </svg>
             </button>
 
-            <h3>Agregar partido</h3>
+            <h3>{partidoEditandoId ? "Editar partido" : "Agregar partido"}</h3>
 
             <form onSubmit={handleCrearPartido}>
               <div className="bo-field">
@@ -2142,6 +2261,7 @@ export default function TorneoDetalle({ id }: { id: string }) {
                   className="bo-input"
                   value={plFechaNum}
                   onChange={(e) => setPlFechaNum(e.target.value)}
+                  disabled={!!partidoEditandoId}
                 >
                   {fixture.map((f) => (
                     <option key={f.numero} value={f.numero}>
@@ -2153,14 +2273,16 @@ export default function TorneoDetalle({ id }: { id: string }) {
               </div>
 
               <div className="bo-field">
-                <label htmlFor="pl-datetime">Fecha y hora</label>
+                <label htmlFor="pl-datetime">
+                  Fecha y hora {partidoEditandoId ? "(opcional si no cambia)" : ""}
+                </label>
                 <input
                   id="pl-datetime"
                   className="bo-input"
                   type="datetime-local"
                   value={plDatetime}
                   onChange={(e) => setPlDatetime(e.target.value)}
-                  required
+                  required={!partidoEditandoId}
                 />
               </div>
 
@@ -2172,10 +2294,54 @@ export default function TorneoDetalle({ id }: { id: string }) {
                   Cancelar
                 </button>
                 <button type="submit" className="btn btn-dark">
-                  Guardar partido
+                  {partidoEditandoId ? "Guardar cambios" : "Guardar partido"}
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: confirmar eliminación de partido */}
+      {partidoAEliminar && (
+        <div className="modal-overlay" onClick={() => setPartidoAEliminar(null)}>
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Eliminar partido"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              className="modal-close"
+              aria-label="Cerrar"
+              onClick={() => setPartidoAEliminar(null)}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+            <h3>Eliminar partido</h3>
+            <p>
+              ¿Estás seguro de que querés eliminar el partido de esta fecha?
+            </p>
+            <div className="modal-form-actions">
+              <button
+                type="button"
+                className="btn btn-outline-dark"
+                onClick={() => setPartidoAEliminar(null)}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger"
+                onClick={confirmarEliminarPartido}
+              >
+                Eliminar
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -662,6 +662,26 @@ export async function apiCargarResultado(
   return data;
 }
 
+// Edita equipos o fecha/hora de un partido pendiente (ADMIN o SUPERVISOR)
+export async function apiEditarPartido(
+  torneoId: string,
+  partidoId: string,
+  payload: import("./types/torneos").EditarPartidoPayload
+): Promise<import("./types/torneos").MatchItemResponse> {
+  const url = `${API_URL}/torneos/${torneoId}/partidos/${partidoId}`;
+  const res = await fetchConSesion(url, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.message || "Error al editar el partido");
+  }
+  return data;
+}
+
 // Obtiene los pronósticos del usuario actual para el torneo
 export async function apiListarMisPronosticos(
   torneoId: string,

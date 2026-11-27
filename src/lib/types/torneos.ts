@@ -260,6 +260,12 @@ export interface UpsertPredictionPayload {
   marcadorVisitante: number;
   usuarioId?: string;
 }
+
+export interface EditarPartidoPayload {
+  localId?: string;
+  visitanteId?: string;
+  fecha?: string | null;
+}
 // --- Catálogo (GET /deportes, GET /plantillas) ---
 export interface DeporteResponse {
   id: string;
