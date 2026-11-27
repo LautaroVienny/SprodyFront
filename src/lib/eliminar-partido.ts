@@ -8,7 +8,7 @@
 // `motivo`, nunca por el texto. Éxito: 204 sin cuerpo. Sin actualización optimista: el partido se
 // quita recién después del 204.
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { Fecha, PartidoFixture } from "@/data/torneos";
 import { ApiError, apiEliminarPartido } from "@/lib/api";
 import type { MotivoConflictoPartido } from "@/lib/types/torneos";
@@ -71,6 +71,10 @@ export function useEliminarPartido({
   const confirmar = useConfirm();
   const toast = useToast();
   const [eliminandoId, setEliminandoId] = useState<string | null>(null);
+  // Candado síncrono: el estado `eliminandoId` del cierre puede estar viejo (dos clics antes de
+  // re-renderizar, o un clic en otro partido mientras se espera la confirmación). Abarca desde la
+  // primera confirmación hasta la respuesta, así nunca salen dos DELETE en paralelo.
+  const enCurso = useRef(false);
 
   function manejarError(err: unknown, p: PartidoFixture, numeroFecha: number) {
     const motivo = motivoDe(err);
@@ -104,7 +108,16 @@ export function useEliminarPartido({
   }
 
   async function eliminarPartido(p: PartidoFixture, numeroFecha: number) {
-    if (eliminandoId) return;
+    if (enCurso.current) return;
+    enCurso.current = true;
+    try {
+      await eliminarConConfirmacion(p, numeroFecha);
+    } finally {
+      enCurso.current = false;
+    }
+  }
+
+  async function eliminarConConfirmacion(p: PartidoFixture, numeroFecha: number) {
     const nombre = nombrePartido(p);
     const ok = await confirmar({
       titulo: "¿Eliminar partido?",
