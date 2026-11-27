@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { cerrarSesion } from "@/lib/sesion";
 
 const navItems = [
-  { href: "/backoffice", label: "Dashboard" },
+  { href: "/backoffice", label: "Inicio" },
   { href: "/backoffice/torneos", label: "Torneos" },
   { href: "/backoffice/supervisores", label: "Supervisores" },
   { href: "/backoffice/deportes", label: "Deportes" },
