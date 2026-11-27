@@ -21,6 +21,21 @@ import { borrarSesionLocal } from "./sesion-store";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
 
+/**
+ * Error de la API con el código HTTP y el cuerpo, para decidir qué mostrar sin comparar textos
+ * (por ejemplo, los 409 de partidos traen `motivo`). Extiende Error: mensajeDeError() sigue andando.
+ */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly datos: Record<string, unknown> = {}
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
 // --- Sesión: renovación automática del access token ---
 // El access token dura poco (JWT_ACCESS_TTL). Si un pedido responde 401, se renueva con
 // POST /auth/refresh (cookie sprody_refresh) y se reintenta una sola vez. El refresh rota el
@@ -719,4 +734,22 @@ export async function apiGuardarPronostico(
     throw new Error(data.message || "Error al guardar el pronóstico");
   }
   return data;
+}
+
+// Elimina un partido pendiente (ADMIN o SUPERVISOR del torneo). Responde 204 sin cuerpo.
+// Con pronósticos el back responde 409 { motivo: "con_pronosticos", pronosticos } salvo que se
+// mande borrarPronosticos=true. Los errores se lanzan como ApiError (status + cuerpo).
+export async function apiEliminarPartido(
+  torneoId: string,
+  partidoId: string,
+  opciones: { borrarPronosticos?: boolean } = {}
+): Promise<void> {
+  const query = opciones.borrarPronosticos ? "?borrarPronosticos=true" : "";
+  const res = await fetchConSesion(`${API_URL}/torneos/${torneoId}/partidos/${partidoId}${query}`, {
+    method: "DELETE",
+  });
+  if (res.ok) return;
+  const data: Record<string, unknown> = await res.json().catch(() => ({}));
+  const mensaje = typeof data.message === "string" && data.message ? data.message : "Error al eliminar el partido";
+  throw new ApiError(mensaje, res.status, data);
 }

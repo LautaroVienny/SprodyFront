@@ -266,6 +266,10 @@ export interface EditarPartidoPayload {
   visitanteId?: string;
   fecha?: string | null;
 }
+
+/** `motivo` de los 409 de DELETE /torneos/:torneoId/partidos/:partidoId. */
+export type MotivoConflictoPartido = "con_pronosticos" | "partido_jugado" | "torneo_finalizado";
+
 // --- Catálogo (GET /deportes, GET /plantillas) ---
 export interface DeporteResponse {
   id: string;
