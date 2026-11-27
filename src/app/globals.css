@@ -707,7 +707,8 @@ select.login-input option { background: var(--carbon-2); color: var(--offwhite);
   grid-column: 1 / -1;
 }
 .bo-field { display: block; }
-.bo-field label {
+.bo-field label,
+.bo-field .bo-label {
   display: block;
   font-size: .85rem;
   font-weight: 700;

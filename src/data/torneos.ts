@@ -257,6 +257,19 @@ export function getTorneo(id: string): Torneo | undefined {
   return TORNEOS.find((t) => t.id === id);
 }
 
+/** Los torneos del back tienen id UUID; los de prueba de este archivo, ids cortos. */
+export function esIdDelBack(id: string): boolean {
+  return /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(id);
+}
+
+/**
+ * Torneo de prueba solo para ids que no son del back. Para un UUID manda siempre el back: nunca se
+ * muestra un mock en lugar de los datos reales, aunque haya uno con el mismo id en TORNEOS.
+ */
+export function getTorneoMock(id: string): Torneo | undefined {
+  return esIdDelBack(id) ? undefined : getTorneo(id);
+}
+
 
 export function agregarTorneo(nuevo: Torneo) {
   // Evitar duplicados por id si ya existiera

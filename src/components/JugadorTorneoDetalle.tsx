@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
-import { getTorneo, type PartidoFixture, type Torneo, type Equipo, type Fecha } from "@/data/torneos";
+import { getTorneoMock, type PartidoFixture, type Torneo, type Equipo, type Fecha } from "@/data/torneos";
 import {
   estaInscripto,
   evaluarPronostico,
@@ -89,10 +89,10 @@ function EnlaceCompleto({
 export default function JugadorTorneoDetalle({ id }: { id: string }) {
   const acceso = useAccesoJugador();
   const [torneoDinamico, setTorneoDinamico] = useState<Torneo | null>(null);
-  const [cargandoTorneo, setCargandoTorneo] = useState(!getTorneo(id));
-
-  const torneoMock = getTorneo(id);
-  const torneo = torneoMock || torneoDinamico;
+  // Para un id del back (UUID) mandan siempre los datos del back; el mock es solo para ids de prueba.
+  const torneoMock = getTorneoMock(id);
+  const [cargandoTorneo, setCargandoTorneo] = useState(!torneoMock);
+  const torneo = torneoMock ?? torneoDinamico;
 
   const router = useRouter();
   const pathname = usePathname();

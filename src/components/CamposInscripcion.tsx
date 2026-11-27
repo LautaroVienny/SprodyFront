@@ -37,8 +37,14 @@ export default function CamposInscripcion({
   return (
     <>
       <div className="bo-field">
-        <label id={`${idPrefix}-inscripcion-label`}>Inscripción</label>
-        <div className="bo-segmented" role="group" aria-labelledby={`${idPrefix}-inscripcion-label`}>
+        {/* No es un <label>: nombra el grupo de botones, no un control de formulario. */}
+        <span className="bo-label" id={`${idPrefix}-inscripcion-label`}>Inscripción</span>
+        <div
+          className="bo-segmented"
+          role="group"
+          aria-labelledby={`${idPrefix}-inscripcion-label`}
+          aria-describedby={`${idPrefix}-inscripcion-ayuda`}
+        >
           <button type="button" aria-pressed={tipo === "gratis"} onClick={() => onTipo("gratis")}>
             Gratis
           </button>
@@ -46,7 +52,7 @@ export default function CamposInscripcion({
             Con costo
           </button>
         </div>
-        <p className="bo-field-hint">
+        <p className="bo-field-hint" id={`${idPrefix}-inscripcion-ayuda`}>
           {tipo === "gratis"
             ? "Los jugadores se suman sin pagar."
             : "Cada jugador abona el monto antes de participar."}
@@ -70,9 +76,14 @@ export default function CamposInscripcion({
               onChange={(e) => onMonto(sanitizarMonto(e.target.value))}
               placeholder="Ej: 5000"
               aria-invalid={Boolean(errorMonto)}
-              aria-describedby={`${idPrefix}-costo-ayuda`}
+              // El error (si hay) se anuncia junto con la ayuda al enfocar el campo.
+              aria-describedby={errorMonto ? `${idPrefix}-costo-error ${idPrefix}-costo-ayuda` : `${idPrefix}-costo-ayuda`}
             />
-            {errorMonto && <p className="bo-field-error">{errorMonto}</p>}
+            {errorMonto && (
+              <p className="bo-field-error" id={`${idPrefix}-costo-error`} role="alert">
+                {errorMonto}
+              </p>
+            )}
             <p className="bo-field-hint" id={`${idPrefix}-costo-ayuda`}>
               {montoNumero > 0
                 ? `Cada jugador abona $${montoNumero.toLocaleString("es-AR")}.`
@@ -89,13 +100,18 @@ export default function CamposInscripcion({
               autoComplete="off"
               spellCheck={false}
               value={alias}
-              onChange={(e) => onAlias(e.target.value.slice(0, MAX_LONGITUD_ALIAS))}
-              maxLength={MAX_LONGITUD_ALIAS}
+              // Se recorta antes de limitar el largo: un CBU de 22 dígitos pegado con un espacio
+              // adelante no pierde el último dígito (por eso no se usa maxLength, que corta antes).
+              onChange={(e) => onAlias(e.target.value.trim().slice(0, MAX_LONGITUD_ALIAS))}
               placeholder="Ej: torneo.sprody.mp"
               aria-invalid={Boolean(errorAlias)}
-              aria-describedby={`${idPrefix}-alias-ayuda`}
+              aria-describedby={errorAlias ? `${idPrefix}-alias-error ${idPrefix}-alias-ayuda` : `${idPrefix}-alias-ayuda`}
             />
-            {errorAlias && <p className="bo-field-error">{errorAlias}</p>}
+            {errorAlias && (
+              <p className="bo-field-error" id={`${idPrefix}-alias-error`} role="alert">
+                {errorAlias}
+              </p>
+            )}
             <p className="bo-field-hint" id={`${idPrefix}-alias-ayuda`}>
               Alias (6 a 20 letras, números, punto o guion) o CBU/CVU de 22 dígitos.
             </p>
