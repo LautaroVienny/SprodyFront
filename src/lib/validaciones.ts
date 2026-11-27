@@ -29,6 +29,9 @@ export function limpiarCodigo(valor: string): string {
 
 // ---------- Reglas y sanitización para Torneos y Textos ----------
 export const MAX_LONGITUD_NOMBRE_TORNEO = 80;
+export const MAX_LONGITUD_NOMBRE_EQUIPO = 80;
+export const MAX_LONGITUD_NOMBRE_DEPORTE = 50;
+export const MAX_LONGITUD_BUSQUEDA = 100;
 export const MAX_LONGITUD_CIUDAD = 60;
 export const MAX_LONGITUD_DIRECCION = 120;
 export const MAX_LONGITUD_ALIAS = 50;

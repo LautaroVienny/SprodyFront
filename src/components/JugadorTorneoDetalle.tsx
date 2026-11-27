@@ -30,7 +30,7 @@ import {
   apiGuardarPronostico 
 } from "@/lib/api";
 import type { StandingItem } from "@/lib/types/torneos";
-import { sanitizarMarcador } from "@/lib/validaciones";
+import { sanitizarMarcador, sanitizarTexto, MAX_LONGITUD_BUSQUEDA } from "@/lib/validaciones";
 import { mensajeDeError, useToast } from "@/components/feedback/FeedbackProvider";
 
 const TABS = ["Fixture", "Predicciones", "Tabla de posiciones", "Ranking de predicciones", "Equipos"] as const;
@@ -292,10 +292,11 @@ export default function JugadorTorneoDetalle({ id }: { id: string }) {
     async function cargarPosiciones() {
       try {
         setCargandoPosiciones(true);
+        const busquedaLimpia = sanitizarTexto(busquedaRanking, MAX_LONGITUD_BUSQUEDA);
         const res = await apiListarPosiciones(id, {
           page: paginaRanking,
           limit: FILAS_RANKING_POR_PAGINA,
-          busqueda: busquedaRanking.trim().length >= 3 ? busquedaRanking.trim() : undefined,
+          busqueda: busquedaLimpia.length >= 3 ? busquedaLimpia : undefined,
         });
         setPosiciones(res.data);
       } catch (err) {

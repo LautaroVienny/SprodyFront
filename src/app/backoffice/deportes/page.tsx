@@ -13,6 +13,7 @@ import {
   type TipoPuntuacion,
 } from "@/data/deportes";
 import { useToast } from "@/components/feedback/FeedbackProvider";
+import { sanitizarTexto, MAX_LONGITUD_NOMBRE_DEPORTE } from "@/lib/validaciones";
 
 type ModoFormulario = "nuevo" | "editar";
 
@@ -63,7 +64,7 @@ export default function DeportesPage() {
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const nombreLimpio = nombre.trim();
+    const nombreLimpio = sanitizarTexto(nombre, MAX_LONGITUD_NOMBRE_DEPORTE);
 
     if (!nombreLimpio) {
       setError("El nombre es obligatorio.");
@@ -218,9 +219,10 @@ export default function DeportesPage() {
                   type="text"
                   value={nombre}
                   onChange={(e) => {
-                    setNombre(e.target.value);
+                    setNombre(e.target.value.slice(0, MAX_LONGITUD_NOMBRE_DEPORTE));
                     setError("");
                   }}
+                  maxLength={MAX_LONGITUD_NOMBRE_DEPORTE}
                   placeholder="Ej: Vóley"
                   aria-invalid={error !== ""}
                   autoFocus

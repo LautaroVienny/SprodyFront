@@ -29,7 +29,7 @@ import {
   apiCargarResultado
 } from "@/lib/api";
 import type { StandingItem, ParticipanteItem } from "@/lib/types/torneos";
-import { sanitizarMarcador } from "@/lib/validaciones";
+import { sanitizarMarcador, sanitizarTexto, MAX_LONGITUD_NOMBRE_EQUIPO, MAX_LONGITUD_BUSQUEDA } from "@/lib/validaciones";
 import { mensajeDeError, MensajeError, useErrorModal, useToast } from "@/components/feedback/FeedbackProvider";
 import { esIdDePartidoReal, partidosRestantesEnFecha, quitarPartidoDelFixture, useEliminarPartido } from "@/lib/eliminar-partido";
 
@@ -384,10 +384,11 @@ export default function TorneoDetalle({ id }: { id: string }) {
   const cargarParticipantes = () => {
     if (!torneo?.id) return;
     setCargandoParticipantes(true);
+    const busquedaLimpia = sanitizarTexto(busquedaParticipante, MAX_LONGITUD_BUSQUEDA);
     apiListarParticipantes(torneo.id, {
       page: paginaParticipantes,
       limit: JUGADORES_POR_PAGINA,
-      busqueda: busquedaParticipante.trim() || undefined,
+      busqueda: busquedaLimpia || undefined,
     })
       .then((res) => {
         setParticipantes(res.data);
@@ -640,10 +641,11 @@ export default function TorneoDetalle({ id }: { id: string }) {
     async function cargarPosiciones() {
       try {
         setCargandoPosiciones(true);
+        const busquedaLimpia = sanitizarTexto(busquedaRanking, MAX_LONGITUD_BUSQUEDA);
         const res = await apiListarPosiciones(id, {
           page: paginaRanking,
           limit: FILAS_RANKING_POR_PAGINA,
-          busqueda: busquedaRanking.trim().length >= 3 ? busquedaRanking.trim() : undefined,
+          busqueda: busquedaLimpia.length >= 3 ? busquedaLimpia : undefined,
         });
         setPosiciones(res.data);
       } catch (err) {
@@ -792,7 +794,8 @@ export default function TorneoDetalle({ id }: { id: string }) {
 
     async function handleSubmitEquipo(e: React.FormEvent) {
     e.preventDefault();
-    if (!nombreEquipo.trim()) return;
+    const nombreLimpio = sanitizarTexto(nombreEquipo, MAX_LONGITUD_NOMBRE_EQUIPO);
+    if (!nombreLimpio) return;
 
     if (modoFormulario === "editar" && equipoEditandoId) {
       const nuevosJugadores = nombresJugadores(seleccionados);
@@ -810,7 +813,7 @@ export default function TorneoDetalle({ id }: { id: string }) {
           eq.id === equipoEditandoId
             ? {
                 ...eq,
-                nombre: nombreEquipo.trim(),
+                nombre: nombreLimpio,
                 escudo: escudoPreview,
                 jugadores: nuevosJugadores,
               }
@@ -821,7 +824,7 @@ export default function TorneoDetalle({ id }: { id: string }) {
       cerrarFormularioEquipo();
     } else {
       try {
-        await apiCrearEquipo(id, { nombre: nombreEquipo.trim() });
+        await apiCrearEquipo(id, { nombre: nombreLimpio });
         toast.exito("Equipo creado con éxito");
         cerrarFormularioEquipo();
         cargarEquipos();
@@ -2131,7 +2134,8 @@ export default function TorneoDetalle({ id }: { id: string }) {
                   className="bo-input"
                   type="text"
                   value={nombreEquipo}
-                  onChange={(e) => setNombreEquipo(e.target.value)}
+                  onChange={(e) => setNombreEquipo(e.target.value.slice(0, MAX_LONGITUD_NOMBRE_EQUIPO))}
+                  maxLength={MAX_LONGITUD_NOMBRE_EQUIPO}
                   placeholder="Ej: Los Pibes FC"
                   required
                 />
