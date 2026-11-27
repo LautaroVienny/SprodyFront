@@ -242,7 +242,8 @@ export async function apiCrearTorneo(datos: CrearTorneoPayload): Promise<TorneoC
   if (!res.ok) {
     // Si el backend devuelve un arreglo de errores o un mensaje simple
     const msg = data.errors ? data.errors.map((e: any) => e.message).join(", ") : data.message;
-    throw new Error(msg || "Error al crear el torneo");
+    // ApiError conserva `datos.errors[{ field, message }]` para mostrar cada error en su campo.
+    throw new ApiError(msg || "Error al crear el torneo", res.status, data);
   }
 
   return data;
@@ -293,7 +294,7 @@ export async function apiActualizarTorneo(
   const data = await res.json();
   if (!res.ok) {
     const msg = data.errors ? data.errors.map((e: any) => e.message).join(", ") : data.message;
-    throw new Error(msg || "Error al actualizar el torneo");
+    throw new ApiError(msg || "Error al actualizar el torneo", res.status, data);
   }
 
   return data;

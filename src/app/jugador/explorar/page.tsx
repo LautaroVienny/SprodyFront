@@ -10,6 +10,7 @@ import type { Torneo } from "@/data/torneos";
 import { useAccesoJugador } from "@/lib/jugador-auth";
 import { apiListarTorneos, apiUnirseTorneo } from "@/lib/api";
 import type { TorneoCardResponse } from "@/lib/types/torneos";
+import { formatearCostoInscripcion } from "@/lib/validaciones";
 import { MensajeError, mensajeDeError, useErrorModal, useToast } from "@/components/feedback/FeedbackProvider";
 
 export default function ExplorarTorneosPage() {
@@ -155,11 +156,14 @@ export default function ExplorarTorneosPage() {
                   nombre: t.nombre,
                   deporte: t.deporteNombre,
                   estado: "En curso",
-                  publico: true,
+                  publico: t.visibilidad === "publico",
                   jugadores: t.cantidadParticipantes,
                   pozo: "$0",
                   ciudad: t.ciudad || undefined,
                   direccion: t.complejo || undefined,
+                  // Se conserva ausente (no visible) ≠ null (gratis). Hoy Explorar lista solo públicos.
+                  costoInscripcion: t.costoInscripcion,
+                  aliasTransferencia: t.aliasTransferencia,
                   partidosPendientes: [],
                   equipos: [],
                 };
@@ -228,15 +232,15 @@ export default function ExplorarTorneosPage() {
                 <span className="modal-stat-number">{torneoAbierto.cantidadGanadores ?? 1}</span>
                 <span className="modal-stat-label">Premiados</span>
               </div>
-              {!torneoAbierto.publico && torneoAbierto.costoInscripcion && (
+              {!torneoAbierto.publico && torneoAbierto.costoInscripcion !== undefined && (
                 <div className="modal-stat">
-                  <span className="modal-stat-number">{torneoAbierto.costoInscripcion}</span>
+                  <span className="modal-stat-number">{formatearCostoInscripcion(torneoAbierto.costoInscripcion)}</span>
                   <span className="modal-stat-label">Inscripción</span>
                 </div>
               )}
             </div>
 
-            {!torneoAbierto.publico && torneoAbierto.aliasTransferencia && (
+            {!torneoAbierto.publico && typeof torneoAbierto.costoInscripcion === "number" && torneoAbierto.aliasTransferencia && (
               <div style={{ marginBottom: "1.2rem", padding: ".75rem 1rem", background: "var(--offwhite)", borderRadius: "10px", fontSize: ".88rem" }}>
                 <span style={{ color: "var(--suave-claro)", fontWeight: 600 }}>Transferir inscripción al alias: </span>
                 <strong style={{ fontFamily: "monospace", fontSize: ".95rem", background: "var(--blanco)", padding: ".2rem .5rem", borderRadius: "6px", border: "1px solid var(--gris)" }}>

@@ -52,10 +52,13 @@ export type Torneo = {
   /** Cantidad de ganadores premiados configurados por el admin (1, 2 o 3). */
   cantidadGanadores?: 1 | 2 | 3;
   publico?: boolean;
-  /** Valor/costo de la inscripción al torneo (ej: "$5.000"). */
-  costoInscripcion?: string;
-  /** Alias bancario o de billetera virtual para transferir la inscripción (ej: "torneo.sprody.mp"). */
-  aliasTransferencia?: string;
+  /**
+   * Costo de la inscripción en pesos enteros. Ausente (undefined) = no se puede ver (sin sesión);
+   * null = gratis. Ver formatearCostoInscripcion.
+   */
+  costoInscripcion?: number | null;
+  /** Alias o CBU/CVU para transferir la inscripción. Ausente = no se puede ver; null = sin alias. */
+  aliasTransferencia?: string | null;
   /** Ciudad donde se realiza el torneo (ej: "Baradero"). */
   ciudad?: string;
   /** Complejo o dirección donde se disputan los partidos (ej: "Complejo La Cantera - San Martín 450"). */
@@ -84,7 +87,7 @@ export const TORNEOS: Torneo[] = [
     publico: false, 
     jugadores: 0,
     pozo: "$50.000",
-    costoInscripcion: "$5.000",
+    costoInscripcion: 5000,
     aliasTransferencia: "prueba.sprody.mp",
     ciudad: "CABA",
     direccion: "Complejo Central",
@@ -188,7 +191,7 @@ export const TORNEOS: Torneo[] = [
     publico: false,
     jugadores: 5,
     pozo: "$75.000",
-    costoInscripcion: "$15.000",
+    costoInscripcion: 15000,
     aliasTransferencia: "champions.sprody.mp",
     ciudad: "Buenos Aires",
     direccion: "Club Ciudad - Av. del Libertador 7501",
@@ -230,28 +233,9 @@ export const TORNEOS: Torneo[] = [
 ];
 
 
-export function parsearMontoInscripcion(costo?: string): number {
-  if (!costo) return 0;
-  const normalizado = costo.trim().toLowerCase();
-  if (
-    normalizado === "gratis" ||
-    normalizado === "gratuito" ||
-    normalizado === "libre" ||
-    normalizado === "-" ||
-    normalizado === "$0" ||
-    normalizado === "0"
-  ) {
-    return 0;
-  }
-  // Extraer solo dígitos
-  const digitos = normalizado.replace(/\D/g, "");
-  if (!digitos) return 0;
-  return Number(digitos) || 0;
-}
-
-
-export function calcularPozo(costo?: string, participantes: number = 0): string {
-  const monto = parsearMontoInscripcion(costo);
+/** Pozo estimado = costo de inscripción (pesos enteros) × participantes. Gratis u oculto → "-". */
+export function calcularPozo(costo: number | null | undefined, participantes: number = 0): string {
+  const monto = typeof costo === "number" && costo > 0 ? costo : 0;
   const total = monto * Math.max(0, participantes);
   if (total <= 0) return "-";
   return `$${total.toLocaleString("es-AR")}`;

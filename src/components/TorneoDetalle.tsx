@@ -188,6 +188,8 @@ export default function TorneoDetalle({ id }: { id: string }) {
             pozo: "$0",
             publico: encontrado.visibilidad === "publico",
             visibilidad: encontrado.visibilidad,
+            costoInscripcion: encontrado.costoInscripcion,
+            aliasTransferencia: encontrado.aliasTransferencia,
             partidosPendientes: [],
             equipos: [],
             fixture: [],
