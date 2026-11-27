@@ -15,25 +15,90 @@ import { CrearTorneoPayload, TorneoCreadoResponse, GenerarInvitacionResponse,
   SupervisorTorneoResponse, RespuestaUnirseTorneo, SolicitudIngresoResponse,
   ListarTorneosParams, TorneosPageResponse, StandingPageResponse,
   DeporteResponse, PlantillaResponse} from "./types/torneos";
+import { borrarSesionLocal } from "./sesion-store";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
+
+// --- Sesión: renovación automática del access token ---
+// El access token dura poco (JWT_ACCESS_TTL). Si un pedido responde 401, se renueva con
+// POST /auth/refresh (cookie sprody_refresh) y se reintenta una sola vez. El refresh rota el
+// token, así que entre pestañas se serializa con la Web Locks API: si otra pestaña ya renovó,
+// el reintento sale bien con las cookies nuevas y no se vuelve a llamar a /auth/refresh.
+
+// Rutas que no se renuevan: las que abren o cierran sesión, o no la necesitan.
+const RUTAS_SIN_RENOVACION = [
+  "/auth/login",
+  "/auth/register",
+  "/auth/refresh",
+  "/auth/logout",
+  "/auth/forgot-password",
+  "/auth/reset-password",
+];
+
+let renovacionEnCurso: Promise<boolean> | null = null;
+
+async function pedirRenovacion(): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_URL}/auth/refresh`, { method: "POST", credentials: "include" });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+/** Renueva la sesión una sola vez por pestaña y, si el navegador lo soporta, de a una pestaña. */
+function renovarSesion(): Promise<boolean> {
+  if (!renovacionEnCurso) {
+    const conLock = async () => {
+      // Si otra pestaña renovó mientras esperábamos el lock, /auth/me ya responde bien.
+      const previo = await fetch(`${API_URL}/auth/me`, { credentials: "include" });
+      if (previo.ok) return true;
+      return pedirRenovacion();
+    };
+    const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
+    const enCurso: Promise<boolean> = (
+      locks ? locks.request("sprody-refresh", conLock).then((r) => r) : conLock()
+    ).finally(() => {
+      renovacionEnCurso = null;
+    });
+    renovacionEnCurso = enCurso;
+    return enCurso;
+  }
+  return renovacionEnCurso;
+}
+
+/** fetch con cookies que, ante un 401, renueva la sesión y reintenta una vez. */
+async function fetchConSesion(url: string, init: RequestInit = {}): Promise<Response> {
+  const opciones: RequestInit = { ...init, credentials: "include" };
+  const res = await fetch(url, opciones);
+  const ruta = url.startsWith(API_URL) ? url.slice(API_URL.length).split("?")[0] : url;
+  if (res.status !== 401 || RUTAS_SIN_RENOVACION.includes(ruta)) return res;
+
+  const renovada = await renovarSesion();
+  if (!renovada) {
+    // La sesión murió (refresh vencido o revocado): se cierra en todas las pestañas.
+    borrarSesionLocal();
+    return res;
+  }
+  return fetch(url, opciones);
+}
 
 // --- Servicios de Geografía ---
 
 export async function fetchPaises(): Promise<GeoItem[]> {
-  const res = await fetch(`${API_URL}/geo/paises`);
+  const res = await fetchConSesion(`${API_URL}/geo/paises`);
   if (!res.ok) throw new Error("Error al obtener los países");
   return res.json();
 }
 
 export async function fetchProvincias(paisId: number): Promise<GeoItem[]> {
-  const res = await fetch(`${API_URL}/geo/paises/${paisId}/provincias`);
+  const res = await fetchConSesion(`${API_URL}/geo/paises/${paisId}/provincias`);
   if (!res.ok) throw new Error("Error al obtener las provincias");
   return res.json();
 }
 
 export async function fetchCiudades(paisId: number, provinciaId: number): Promise<GeoItem[]> {
-  const res = await fetch(`${API_URL}/geo/paises/${paisId}/provincias/${provinciaId}/ciudades`);
+  const res = await fetchConSesion(`${API_URL}/geo/paises/${paisId}/provincias/${provinciaId}/ciudades`);
   if (!res.ok) throw new Error("Error al obtener las ciudades");
   return res.json();
 }
@@ -41,7 +106,7 @@ export async function fetchCiudades(paisId: number, provinciaId: number): Promis
 // --- Servicios de Autenticación ---
 
 export async function apiRegister(payload: RegistroPayload): Promise<AuthResponse> {
-  const res = await fetch(`${API_URL}/auth/register`, {
+  const res = await fetchConSesion(`${API_URL}/auth/register`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "include", 
@@ -57,7 +122,7 @@ export async function apiRegister(payload: RegistroPayload): Promise<AuthRespons
 }
 
 export async function apiLogin(payload: LoginPayload): Promise<AuthResponse> {
-  const res = await fetch(`${API_URL}/auth/login`, {
+  const res = await fetchConSesion(`${API_URL}/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "include", 
@@ -74,7 +139,7 @@ export async function apiLogin(payload: LoginPayload): Promise<AuthResponse> {
 
 // Solicita el restablecimiento de contraseña
 export async function apiForgotPassword(datos: ForgotPasswordPayload): Promise<{ message: string }> {
-  const res = await fetch(`${API_URL}/auth/forgot-password`, {
+  const res = await fetchConSesion(`${API_URL}/auth/forgot-password`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(datos),
@@ -89,7 +154,7 @@ export async function apiForgotPassword(datos: ForgotPasswordPayload): Promise<{
 
 // Envía la nueva contraseña con el token
 export async function apiResetPassword(datos: ResetPasswordPayload): Promise<{ message: string }> {
-  const res = await fetch(`${API_URL}/auth/reset-password`, {
+  const res = await fetchConSesion(`${API_URL}/auth/reset-password`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(datos),
@@ -104,7 +169,7 @@ export async function apiResetPassword(datos: ResetPasswordPayload): Promise<{ m
 
 // Obtiene el perfil del usuario autenticado (lee la cookie de sesión)
 export async function apiGetMe(): Promise<UsuarioResponse> {
-  const res = await fetch(`${API_URL}/auth/me`, {
+  const res = await fetchConSesion(`${API_URL}/auth/me`, {
     method: "GET",
     credentials: "include", 
   });
@@ -119,7 +184,7 @@ export async function apiGetMe(): Promise<UsuarioResponse> {
 
 // Cierra la sesión en el servidor y revoca cookies
 export async function apiLogout(): Promise<void> {
-  await fetch(`${API_URL}/auth/logout`, {
+  await fetchConSesion(`${API_URL}/auth/logout`, {
     method: "POST",
     credentials: "include", 
   });
@@ -131,7 +196,7 @@ export async function apiLogout(): Promise<void> {
 
 // Deportes activos (público). Los ids son distintos en cada ambiente: no hardcodearlos.
 export async function apiListarDeportes(): Promise<DeporteResponse[]> {
-  const res = await fetch(`${API_URL}/deportes`, { credentials: "include" });
+  const res = await fetchConSesion(`${API_URL}/deportes`, { credentials: "include" });
   if (!res.ok) throw new Error("No se pudieron cargar los deportes");
   return res.json();
 }
@@ -139,7 +204,7 @@ export async function apiListarDeportes(): Promise<DeporteResponse[]> {
 // Plantillas de puntuación visibles para el usuario (solo ADMIN/SADMIN).
 export async function apiListarPlantillas(deporteId?: string): Promise<PlantillaResponse[]> {
   const query = deporteId ? `?deporteId=${encodeURIComponent(deporteId)}` : "";
-  const res = await fetch(`${API_URL}/plantillas${query}`, { credentials: "include" });
+  const res = await fetchConSesion(`${API_URL}/plantillas${query}`, { credentials: "include" });
   if (!res.ok) throw new Error("No se pudieron cargar las plantillas");
   return res.json();
 }
@@ -149,7 +214,7 @@ export async function apiListarPlantillas(deporteId?: string): Promise<Plantilla
 // ==========================================
 
 export async function apiCrearTorneo(datos: CrearTorneoPayload): Promise<TorneoCreadoResponse> {
-  const res = await fetch(`${API_URL}/torneos`, {
+  const res = await fetchConSesion(`${API_URL}/torneos`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "include", 
@@ -168,7 +233,7 @@ export async function apiCrearTorneo(datos: CrearTorneoPayload): Promise<TorneoC
 
 // Genera el token de invitación para un torneo privado (solo ADMIN)
 export async function apiGenerarInvitacion(torneoId: string): Promise<GenerarInvitacionResponse> {
-  const res = await fetch(`${API_URL}/torneos/${torneoId}/invitacion`, {
+  const res = await fetchConSesion(`${API_URL}/torneos/${torneoId}/invitacion`, {
     method: "POST",
     credentials: "include", 
   });
@@ -183,7 +248,7 @@ export async function apiGenerarInvitacion(torneoId: string): Promise<GenerarInv
 
 // Resuelve a qué torneo apunta un token de invitación
 export async function apiResolverInvitacion(token: string): Promise<ResolverInvitacionResponse> {
-  const res = await fetch(`${API_URL}/torneos/invitacion/${token}`, {
+  const res = await fetchConSesion(`${API_URL}/torneos/invitacion/${token}`, {
     method: "GET",
     credentials: "include", 
   });
@@ -201,7 +266,7 @@ export async function apiActualizarTorneo(
   torneoId: string,
   datos: ActualizarTorneoPayload
 ): Promise<TorneoCreadoResponse> {
-  const res = await fetch(`${API_URL}/torneos/${torneoId}`, {
+  const res = await fetchConSesion(`${API_URL}/torneos/${torneoId}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     credentials: "include", // 
@@ -219,7 +284,7 @@ export async function apiActualizarTorneo(
 
 // Cambiar contraseña estando logueado
 export async function apiChangePassword(payload: ChangePasswordPayload): Promise<AuthResponse> {
-  const res = await fetch(`${API_URL}/auth/change-password`, {
+  const res = await fetchConSesion(`${API_URL}/auth/change-password`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "include",
@@ -239,7 +304,7 @@ export async function apiChangePassword(payload: ChangePasswordPayload): Promise
 
 // Actualizar datos del perfil de usuario
 export async function apiUpdateProfile(usuarioId: string, payload: UpdateProfilePayload): Promise<UsuarioResponse> {
-  const res = await fetch(`${API_URL}/usuarios/${usuarioId}`, {
+  const res = await fetchConSesion(`${API_URL}/usuarios/${usuarioId}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     credentials: "include",
@@ -258,7 +323,7 @@ export async function apiUpdateProfile(usuarioId: string, payload: UpdateProfile
 
 // Unirse a un torneo (público: entra directo; privado: genera solicitud)
 export async function apiUnirseTorneo(torneoId: string): Promise<RespuestaUnirseTorneo> {
-  const res = await fetch(`${API_URL}/torneos/${torneoId}/unirse`, {
+  const res = await fetchConSesion(`${API_URL}/torneos/${torneoId}/unirse`, {
     method: "POST",
     credentials: "include",
   });
@@ -278,7 +343,7 @@ export async function apiListarSolicitudes(
   const url = estado
     ? `${API_URL}/torneos/${torneoId}/solicitudes?estado=${estado}`
     : `${API_URL}/torneos/${torneoId}/solicitudes`;
-  const res = await fetch(url, {
+  const res = await fetchConSesion(url, {
     method: "GET",
     credentials: "include",
   });
@@ -295,7 +360,7 @@ export async function apiListarSolicitudes(
 
 // Aceptar solicitud de ingreso (ADMIN o SUPERVISOR)
 export async function apiAceptarSolicitud(solicitudId: string): Promise<SolicitudIngresoResponse> {
-  const res = await fetch(`${API_URL}/torneos/solicitudes/${solicitudId}/aceptar`, {
+  const res = await fetchConSesion(`${API_URL}/torneos/solicitudes/${solicitudId}/aceptar`, {
     method: "POST",
     credentials: "include",
   });
@@ -308,7 +373,7 @@ export async function apiAceptarSolicitud(solicitudId: string): Promise<Solicitu
 
 // Rechazar solicitud de ingreso (ADMIN o SUPERVISOR)
 export async function apiRechazarSolicitud(solicitudId: string): Promise<SolicitudIngresoResponse> {
-  const res = await fetch(`${API_URL}/torneos/solicitudes/${solicitudId}/rechazar`, {
+  const res = await fetchConSesion(`${API_URL}/torneos/solicitudes/${solicitudId}/rechazar`, {
     method: "POST",
     credentials: "include",
   });
@@ -321,7 +386,7 @@ export async function apiRechazarSolicitud(solicitudId: string): Promise<Solicit
 
 // Listar supervisores de un torneo (ADMIN o SUPERVISOR)
 export async function apiListarSupervisores(torneoId: string): Promise<SupervisorTorneoResponse[]> {
-  const res = await fetch(`${API_URL}/torneos/${torneoId}/supervisores`, {
+  const res = await fetchConSesion(`${API_URL}/torneos/${torneoId}/supervisores`, {
     method: "GET",
     credentials: "include",
   });
@@ -337,7 +402,7 @@ export async function apiAsignarSupervisor(
   torneoId: string,
   payload: AsignarSupervisorPayload
 ): Promise<SupervisorTorneoResponse> {
-  const res = await fetch(`${API_URL}/torneos/${torneoId}/supervisores`, {
+  const res = await fetchConSesion(`${API_URL}/torneos/${torneoId}/supervisores`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "include",
@@ -353,7 +418,7 @@ export async function apiAsignarSupervisor(
 
 // Quitar supervisor de un torneo (ADMIN)
 export async function apiQuitarSupervisor(torneoId: string, usuarioId: string): Promise<void> {
-  const res = await fetch(`${API_URL}/torneos/${torneoId}/supervisores/${usuarioId}`, {
+  const res = await fetchConSesion(`${API_URL}/torneos/${torneoId}/supervisores/${usuarioId}`, {
     method: "DELETE",
     credentials: "include",
   });
@@ -377,7 +442,7 @@ export async function apiListarTorneos(params?: ListarTorneosParams): Promise<To
   const qs = query.toString();
   const url = `${API_URL}/torneos${qs ? `?${qs}` : ""}`;
 
-  const res = await fetch(url, {
+  const res = await fetchConSesion(url, {
     method: "GET",
     credentials: "include",
   });
@@ -401,7 +466,7 @@ export async function apiListarPosiciones(
   const qs = query.toString();
   const url = `${API_URL}/torneos/${torneoId}/posiciones${qs ? `?${qs}` : ""}`;
 
-  const res = await fetch(url, {
+  const res = await fetchConSesion(url, {
     method: "GET",
     credentials: "include",
   });
@@ -425,7 +490,7 @@ export async function apiListarParticipantes(
   const qs = query.toString();
   const url = `${API_URL}/torneos/${torneoId}/participantes${qs ? `?${qs}` : ""}`;
 
-  const res = await fetch(url, {
+  const res = await fetchConSesion(url, {
     method: "GET",
     credentials: "include",
   });
@@ -442,7 +507,7 @@ export async function apiEliminarParticipante(
   usuarioId: string
 ): Promise<void> {
   const url = `${API_URL}/torneos/${torneoId}/participantes/${usuarioId}`;
-  const res = await fetch(url, {
+  const res = await fetchConSesion(url, {
     method: "DELETE",
     credentials: "include",
   });
@@ -455,7 +520,7 @@ export async function apiEliminarParticipante(
 // Lista los equipos de un torneo
 export async function apiListarEquipos(torneoId: string): Promise<import("./types/torneos").EquipoResponse[]> {
   const url = `${API_URL}/torneos/${torneoId}/equipos`;
-  const res = await fetch(url, {
+  const res = await fetchConSesion(url, {
     method: "GET",
     credentials: "include",
   });
@@ -472,7 +537,7 @@ export async function apiCrearEquipo(
   payload: import("./types/torneos").CrearEquipoPayload
 ): Promise<import("./types/torneos").EquipoResponse> {
   const url = `${API_URL}/torneos/${torneoId}/equipos`;
-  const res = await fetch(url, {
+  const res = await fetchConSesion(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "include",
@@ -493,7 +558,7 @@ export async function apiListarPartidos(
   const url = jornada
     ? `${API_URL}/torneos/${torneoId}/partidos?jornada=${jornada}`
     : `${API_URL}/torneos/${torneoId}/partidos`;
-  const res = await fetch(url, {
+  const res = await fetchConSesion(url, {
     method: "GET",
     credentials: "include",
   });
@@ -511,7 +576,7 @@ export async function apiCrearPartido(
   payload: import("./types/torneos").CrearPartidoPayload
 ): Promise<import("./types/torneos").MatchItemResponse> {
   const url = `${API_URL}/torneos/${torneoId}/rondas/${numeroRonda}/partidos`;
-  const res = await fetch(url, {
+  const res = await fetchConSesion(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "include",
@@ -531,7 +596,7 @@ export async function apiCargarResultado(
   payload: import("./types/torneos").CargarResultadoPayload
 ): Promise<import("./types/torneos").ResultadoResponse> {
   const url = `${API_URL}/torneos/${torneoId}/partidos/${partidoId}/resultado`;
-  const res = await fetch(url, {
+  const res = await fetchConSesion(url, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     credentials: "include",
@@ -552,7 +617,7 @@ export async function apiListarMisPronosticos(
   const url = jornada
     ? `${API_URL}/torneos/${torneoId}/pronosticos/mios?jornada=${jornada}`
     : `${API_URL}/torneos/${torneoId}/pronosticos/mios`;
-  const res = await fetch(url, {
+  const res = await fetchConSesion(url, {
     method: "GET",
     credentials: "include",
   });
@@ -570,7 +635,7 @@ export async function apiGuardarPronostico(
   payload: import("./types/torneos").UpsertPredictionPayload
 ): Promise<import("./types/torneos").PredictionItemResponse> {
   const url = `${API_URL}/torneos/${torneoId}/partidos/${partidoId}/pronostico`;
-  const res = await fetch(url, {
+  const res = await fetchConSesion(url, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     credentials: "include",

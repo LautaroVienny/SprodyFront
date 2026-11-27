@@ -3,7 +3,7 @@
 import { useId, useState, useEffect } from "react"; 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { guardarSesion, rutaInicial, RolSesion } from "@/lib/sesion";
+import { guardarSesion, rutaInicial, sesionDesdeUsuario } from "@/lib/sesion";
 
 import { 
   apiLogin, 
@@ -194,15 +194,11 @@ export default function LoginForm() {
       const res = await apiLogin({ email: loginUser, contrasena: loginPass });
 
       // 2. Obtenemos el rol del usuario (ej: 'JUGADOR', 'ADMIN' o 'SUPERVISOR')
-      const rolRaw = res.user.roles[0] || "JUGADOR";
-      const rol = rolRaw.toLowerCase() as RolSesion;
+      const sesion = sesionDesdeUsuario(res.user);
+      const rol = sesion.rol;
 
-      // 3. Guardamos la sesión en el navegador
-      guardarSesion({
-        rol: rol,
-        usuario: `${res.user.nombre} ${res.user.apellido || ""}`.trim(),
-        supervisorId: res.user.id, 
-      });
+      // 3. Guardamos la sesión (compartida con las demás pestañas)
+      guardarSesion(sesion);
 
       // 4. Redirigimos a la pantalla del rol correspondiente
       router.push(rutaInicial(rol));
@@ -248,10 +244,7 @@ export default function LoginForm() {
       });
 
       // 2. Al registrarse, el backend ya lo autentica e inicia sesión
-      guardarSesion({
-        rol: "jugador",
-        usuario: `${res.user.nombre} ${res.user.apellido || ""}`.trim(),
-      });
+      guardarSesion(sesionDesdeUsuario(res.user));
 
       // 3. Redirigimos a la pantalla de torneos del jugador
       router.push("/jugador");
