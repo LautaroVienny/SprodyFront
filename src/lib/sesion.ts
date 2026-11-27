@@ -17,6 +17,10 @@ export type Sesion = {
   usuario: string;
   /** Solo para el rol supervisor: id del supervisor en data/supervisores.ts. */
   supervisorId?: string;
+  /** Id del usuario logueado (sesiones nuevas). */
+  usuarioId?: string;
+  /** true si es SADMIN: ve y administra todos los torneos. */
+  superadmin?: boolean;
 };
 
 /** Pantalla a la que se envía a cada rol apenas inicia sesión. */
@@ -42,6 +46,8 @@ export function sesionDesdeUsuario(user: UsuarioResponse): Sesion {
     rol,
     usuario: `${user.nombre} ${user.apellido || ""}`.trim(),
     supervisorId: user.id,
+    usuarioId: user.id,
+    superadmin: roles.includes("SADMIN"),
   };
 }
 

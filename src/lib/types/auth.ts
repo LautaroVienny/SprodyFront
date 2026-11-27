@@ -66,3 +66,17 @@ export interface UpdateProfilePayload {
   provinciaId?: number;
   ciudadId?: number;
 }
+// --- Buscador de usuarios (GET /usuarios, solo ADMIN/SADMIN) ---
+export interface UsuarioBusquedaItem {
+  id: string;
+  nombre: string;
+  apellido: string | null;
+  /** ADMIN solo lo recibe si buscó el email completo; si no, null. */
+  email: string | null;
+}
+
+export interface UsuariosBusquedaResponse {
+  items: UsuarioBusquedaItem[];
+  limit: number;
+  hayMas: boolean;
+}
