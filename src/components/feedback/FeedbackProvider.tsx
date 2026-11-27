@@ -73,7 +73,12 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
   const confirmar = useCallback(
     (opciones: OpcionesConfirmacion) =>
       new Promise<boolean>((resolver) => {
-        setConfirmacion({ ...opciones, resolver });
+        // Si ya había una confirmación abierta, se la da por cancelada: si no, su promesa
+        // quedaría colgada para siempre (y quien la esperaba, bloqueado).
+        setConfirmacion((actual) => {
+          actual?.resolver(false);
+          return { ...opciones, resolver };
+        });
       }),
     []
   );

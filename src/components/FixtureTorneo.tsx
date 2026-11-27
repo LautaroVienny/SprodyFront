@@ -19,12 +19,16 @@ export default function FixtureTorneo({
   onAgregarPartido,
   onEditarPartido,
   onEliminarPartido,
+  eliminandoId = null,
 }: {
   fixture: Fecha[];
   equipos: Equipo[];
   onAgregarPartido?: () => void;
   onEditarPartido?: (p: PartidoFixture) => void;
-  onEliminarPartido?: (p: PartidoFixture) => void;
+  /** Si viene, se muestra "Eliminar" en los partidos pendientes. */
+  onEliminarPartido?: (p: PartidoFixture, numeroFecha: number) => void;
+  /** Partido que se está eliminando: su botón queda deshabilitado. */
+  eliminandoId?: string | null;
 }) {
   const equipoPorId = (id: string) => equipos.find((e) => e.id === id);
   // Fixture ordenado cronológicamente (Fecha 1, Fecha 2, ...)
@@ -48,7 +52,9 @@ export default function FixtureTorneo({
     setIndiceFecha(indicePorDefecto);
   }, [indicePorDefecto]);
 
-  const fechaActual = fixtureOrdenado[indiceFecha] ?? null;
+  // Si el fixture se achica (p. ej. se eliminó el último partido de la última fecha), no quedar fuera de rango.
+  const indiceVisible = Math.min(indiceFecha, Math.max(fixtureOrdenado.length - 1, 0));
+  const fechaActual = fixtureOrdenado[indiceVisible] ?? null;
 
   return (
     <section className="bo-card fixture-card">
@@ -67,8 +73,8 @@ export default function FixtureTorneo({
             <button
               type="button"
               className="fixture-jornada-btn"
-              disabled={indiceFecha <= 0}
-              onClick={() => setIndiceFecha((prev) => prev - 1)}
+              disabled={indiceVisible <= 0}
+              onClick={() => setIndiceFecha(indiceVisible - 1)}
               aria-label="Fecha anterior"
             >
               ← Anterior
@@ -80,7 +86,7 @@ export default function FixtureTorneo({
               </span>
               <select
                 className="fixture-jornada-select"
-                value={indiceFecha}
+                value={indiceVisible}
                 onChange={(e) => setIndiceFecha(Number(e.target.value))}
                 aria-label="Seleccionar fecha"
               >
@@ -95,8 +101,8 @@ export default function FixtureTorneo({
             <button
               type="button"
               className="fixture-jornada-btn"
-              disabled={indiceFecha >= fixtureOrdenado.length - 1}
-              onClick={() => setIndiceFecha((prev) => prev + 1)}
+              disabled={indiceVisible >= fixtureOrdenado.length - 1}
+              onClick={() => setIndiceFecha(indiceVisible + 1)}
               aria-label="Fecha siguiente"
             >
               Siguiente →
@@ -167,10 +173,12 @@ export default function FixtureTorneo({
                                 <button
                                   type="button"
                                   className="resultado-editar-btn"
-                                  style={{ color: "#c83b31" }}
+                                  style={{ color: "var(--error)" }}
                                   title="Eliminar partido"
-                                  aria-label="Eliminar partido"
-                                  onClick={() => onEliminarPartido(p)}
+                                  aria-label={`Eliminar ${local?.nombre ?? "Local"} vs ${visitante?.nombre ?? "Visitante"}`}
+                                  disabled={eliminandoId === p.id}
+                                  aria-busy={eliminandoId === p.id}
+                                  onClick={() => onEliminarPartido(p, fechaActual.numero)}
                                 >
                                   <svg viewBox="0 0 24 24" aria-hidden="true" width="16" height="16">
                                     <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />

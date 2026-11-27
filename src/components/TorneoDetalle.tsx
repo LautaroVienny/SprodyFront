@@ -31,6 +31,7 @@ import {
 import type { StandingItem, ParticipanteItem } from "@/lib/types/torneos";
 import { sanitizarMarcador } from "@/lib/validaciones";
 import { mensajeDeError, MensajeError, useErrorModal, useToast } from "@/components/feedback/FeedbackProvider";
+import { esIdDePartidoReal, partidosRestantesEnFecha, quitarPartidoDelFixture, useEliminarPartido } from "@/lib/eliminar-partido";
 
 const DIAS_SEMANA = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
 
@@ -485,6 +486,13 @@ export default function TorneoDetalle({ id }: { id: string }) {
     setIndiceFechaResultados(indiceFechaPorDefecto);
   }, [indiceFechaPorDefecto]);
 
+  // Si el fixture se achica (p. ej. se eliminó el último partido de la última fecha), no quedar fuera de rango.
+  useEffect(() => {
+    const maximo = Math.max(fixtureOrdenado.length - 1, 0);
+    setIndiceFechaFixture((i) => Math.min(i, maximo));
+    setIndiceFechaResultados((i) => Math.min(i, maximo));
+  }, [fixtureOrdenado.length]);
+
   useEffect(() => {
     if (!torneo) return;
     torneo.jugadores = participantes.length;
@@ -830,7 +838,6 @@ export default function TorneoDetalle({ id }: { id: string }) {
   // ---------- "Agregar partido" ----------
   const [modalPartidoAbierto, setModalPartidoAbierto] = useState(false);
   const [partidoEditandoId, setPartidoEditandoId] = useState<string | null>(null);
-  const [partidoAEliminar, setPartidoAEliminar] = useState<PartidoFixture | null>(null);
   const [plLocalId, setPlLocalId] = useState("");
   const [plVisitanteId, setPlVisitanteId] = useState("");
   const [plFechaNum, setPlFechaNum] = useState("nueva");
@@ -920,20 +927,31 @@ export default function TorneoDetalle({ id }: { id: string }) {
       });
   }
 
-  function confirmarEliminarPartido() {
-    if (!partidoAEliminar) return;
-    setFixture((prev) =>
-      prev.map((f) => ({
-        ...f,
-        partidos: f.partidos.filter((p) => p.id !== partidoAEliminar.id),
-      }))
-    );
-    toast.exito("Partido eliminado con éxito");
-    setPartidoAEliminar(null);
-  }
-
   // ---------- Resultados ----------
   const [borradores, setBorradores] = useState<Record<string, BorradorResultado>>({});
+
+  // ---------- Eliminar partido ----------
+  const torneoFinalizado = torneo?.estado === "Finalizado";
+  const { eliminarPartido, eliminandoId } = useEliminarPartido({
+    torneoId: id,
+    nombrePartido: (p) =>
+      `${equipoPorId(p.equipoLocalId)?.nombre ?? "Local"} vs ${equipoPorId(p.equipoVisitanteId)?.nombre ?? "Visitante"}`,
+    onEliminado: (p, numeroFecha) => {
+      const quedan = partidosRestantesEnFecha(fixture, numeroFecha, p.id);
+      setFixture((prev) => quitarPartidoDelFixture(prev, p.id));
+      setBorradores((prev) => {
+        if (!(p.id in prev)) return prev;
+        const resto = { ...prev };
+        delete resto[p.id];
+        return resto;
+      });
+      // Si era el último de la fecha, el front oculta esa fecha: pedir la jornada por defecto.
+      // La tabla de posiciones se vuelve a pedir sola al abrir su pestaña.
+      cargarPartidosFixture(quedan > 0 ? numeroFecha : undefined);
+    },
+    onRecargarFecha: (numeroFecha) => cargarPartidosFixture(numeroFecha),
+    onTorneoFinalizado: () => setTorneo((prev: typeof torneo) => (prev ? { ...prev, estado: "Finalizado" } : prev)),
+  });
 
   function getBorrador(p: PartidoFixture): BorradorResultado {
     return borradores[p.id] ?? borradorInicial(p);
@@ -1320,18 +1338,22 @@ export default function TorneoDetalle({ id }: { id: string }) {
                                       <path d="M13.5 6.5l3 3" />
                                     </svg>
                                   </button>
-                                  <button
-                                    type="button"
-                                    className="resultado-editar-btn"
-                                    style={{ color: "#c83b31" }}
-                                    title="Eliminar partido"
-                                    aria-label="Eliminar partido"
-                                    onClick={() => setPartidoAEliminar(p)}
-                                  >
-                                    <svg viewBox="0 0 24 24" aria-hidden="true" width="16" height="16">
-                                      <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
-                                    </svg>
-                                  </button>
+                                  {!torneoFinalizado && esIdDePartidoReal(p.id) && (
+                                    <button
+                                      type="button"
+                                      className="resultado-editar-btn"
+                                      style={{ color: "var(--error)" }}
+                                      title="Eliminar partido"
+                                      aria-label={`Eliminar ${local?.nombre ?? "Local"} vs ${visitante?.nombre ?? "Visitante"}`}
+                                      disabled={eliminandoId === p.id}
+                                      aria-busy={eliminandoId === p.id}
+                                      onClick={() => eliminarPartido(p, fechaActualFixture.numero)}
+                                    >
+                                      <svg viewBox="0 0 24 24" aria-hidden="true" width="16" height="16">
+                                        <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+                                      </svg>
+                                    </button>
+                                  )}
                                 </div>
                               </>
                             )}
@@ -2302,49 +2324,6 @@ export default function TorneoDetalle({ id }: { id: string }) {
         </div>
       )}
 
-      {/* Modal: confirmar eliminación de partido */}
-      {partidoAEliminar && (
-        <div className="modal-overlay" onClick={() => setPartidoAEliminar(null)}>
-          <div
-            className="modal-card"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Eliminar partido"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              type="button"
-              className="modal-close"
-              aria-label="Cerrar"
-              onClick={() => setPartidoAEliminar(null)}
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M6 6l12 12M18 6L6 18" />
-              </svg>
-            </button>
-            <h3>Eliminar partido</h3>
-            <p>
-              ¿Estás seguro de que querés eliminar el partido de esta fecha?
-            </p>
-            <div className="modal-form-actions">
-              <button
-                type="button"
-                className="btn btn-outline-dark"
-                onClick={() => setPartidoAEliminar(null)}
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                className="btn btn-danger"
-                onClick={confirmarEliminarPartido}
-              >
-                Eliminar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {modalAsignarSupervisor && (
         <div className="modal-overlay" onClick={() => setModalAsignarSupervisor(false)}>
