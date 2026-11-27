@@ -8,6 +8,8 @@ import {
   UsuarioResponse,
   ChangePasswordPayload,
   UpdateProfilePayload,
+  UsuarioBusquedaItem,
+  UsuariosBusquedaResponse,
 } from "./types/auth"; // 
 
 import { CrearTorneoPayload, TorneoCreadoResponse, GenerarInvitacionResponse, 
@@ -398,6 +400,57 @@ export async function apiListarSupervisores(torneoId: string): Promise<Superviso
 }
 
 // Asignar supervisor a un torneo (ADMIN)
+/**
+ * Torneos a los que se puede asignar un supervisor, reutilizando GET /torneos:
+ * activos y organizados por el usuario (SADMIN: todos, con `todos=true`).
+ * Recorre todas las páginas porque el back devuelve como máximo 50 por pedido.
+ */
+export async function apiListarTorneosAsignables(opciones: {
+  usuarioId?: string;
+  superadmin?: boolean;
+}): Promise<import("./types/torneos").TorneoCardResponse[]> {
+  const MAX_PAGINAS = 20;
+  const todos: import("./types/torneos").TorneoCardResponse[] = [];
+  for (let page = 1; page <= MAX_PAGINAS; page++) {
+    const res = await apiListarTorneos({
+      page,
+      limit: 50,
+      ...(opciones.superadmin ? { todos: true } : { soloMisTorneos: true }),
+    });
+    todos.push(...res.data);
+    if (page >= res.meta.totalPages) break;
+  }
+  return todos.filter(
+    (t) =>
+      t.estado !== "finalizado" &&
+      // soloMisTorneos también trae torneos donde el usuario es participante o supervisor.
+      (opciones.superadmin || t.organizadorId === opciones.usuarioId)
+  );
+}
+
+// Buscador de usuarios (solo ADMIN/SADMIN). `busqueda`: 3 a 100 caracteres.
+export async function apiBuscarUsuarios(busqueda: string, limit = 10): Promise<UsuariosBusquedaResponse> {
+  const query = new URLSearchParams({ busqueda, limit: String(limit) });
+  const res = await fetchConSesion(`${API_URL}/usuarios?${query}`);
+  const data = await res.json();
+  if (!res.ok) {
+    const msg = data.errors ? data.errors.map((e: { message: string }) => e.message).join(", ") : data.message;
+    throw new Error(msg || "No se pudo buscar el usuario");
+  }
+  return data;
+}
+
+/**
+ * Resuelve el usuario de un email exacto. Un ADMIN solo recibe el email (y por lo tanto el
+ * match) cuando busca el email completo, así que se compara sin distinguir mayúsculas.
+ * Devuelve null si no hay ningún usuario activo con ese email.
+ */
+export async function apiBuscarUsuarioPorEmail(email: string): Promise<UsuarioBusquedaItem | null> {
+  const normalizado = email.trim().toLowerCase();
+  const { items } = await apiBuscarUsuarios(normalizado);
+  return items.find((u) => u.email?.toLowerCase() === normalizado) ?? null;
+}
+
 export async function apiAsignarSupervisor(
   torneoId: string,
   payload: AsignarSupervisorPayload

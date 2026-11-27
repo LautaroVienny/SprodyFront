@@ -15,6 +15,7 @@ import Paginacion from "@/components/Paginacion";
 import { 
   apiListarSupervisores, 
   apiAsignarSupervisor, 
+  apiBuscarUsuarioPorEmail,
   apiQuitarSupervisor, 
   apiListarPosiciones, 
   apiListarTorneos,
@@ -461,9 +462,13 @@ export default function TorneoDetalle({ id }: { id: string }) {
   }, [equiposOrdenados, paginaEquipos]);
 
   // Supervisores asignados a este torneo
-  const [todosSupervisores, setTodosSupervisores] = useState<Supervisor[]>(SUPERVISORES);
+  // Torneo real: los supervisores salen solo del back. Los datos de prueba quedan para los torneos demo.
+  const [todosSupervisores, setTodosSupervisores] = useState<Supervisor[]>(() =>
+    /^[0-9a-fA-F-]{36}$/.test(id) ? [] : SUPERVISORES
+  );
   const [modalAsignarSupervisor, setModalAsignarSupervisor] = useState(false);
-  const [supervisorSeleccionadoId, setSupervisorSeleccionadoId] = useState("");
+  const [emailSupervisor, setEmailSupervisor] = useState("");
+  const [asignandoSupervisor, setAsignandoSupervisor] = useState(false);
   const [supervisorADesasignar, setSupervisorADesasignar] = useState<Supervisor | null>(null);
   const [errorDesasignar, setErrorDesasignar] = useErrorModal(supervisorADesasignar);
   const [errorSupervisor, setErrorSupervisor] = useState<string | null>(null);
@@ -493,42 +498,49 @@ export default function TorneoDetalle({ id }: { id: string }) {
     return todosSupervisores.filter((s) => s.torneosIds.includes(torneo?.id ?? ""));
   }, [todosSupervisores, torneo?.id]);
 
-  const supervisoresDisponibles = useMemo(() => {
-    return todosSupervisores.filter((s) => !s.torneosIds.includes(torneo?.id ?? ""));
-  }, [todosSupervisores, torneo?.id]);
-
   function abrirAsignarSupervisor() {
-    setSupervisorSeleccionadoId(supervisoresDisponibles[0]?.id ?? "");
+    setEmailSupervisor("");
+    setErrorSupervisor(null);
     setModalAsignarSupervisor(true);
   }
 
-  
+  // El back asigna por id: se resuelve el usuario por su email exacto (GET /usuarios) y se asigna.
   async function handleAsignarSupervisor(e: React.FormEvent) {
     e.preventDefault();
-    if (!supervisorSeleccionadoId || !torneo) return;
-    setErrorSupervisor(null);
-
-    const esUUID = /^[0-9a-fA-F-]{36}$/.test(torneo.id);
-    const usuarioEsUUID = /^[0-9a-fA-F-]{36}$/.test(supervisorSeleccionadoId);
-
-    if (esUUID && usuarioEsUUID) {
-      try {
-        await apiAsignarSupervisor(torneo.id, { usuarioId: supervisorSeleccionadoId });
-      } catch (err: any) {
-        setErrorSupervisor(err.message || "Error al asignar supervisor");
-        return;
-      }
+    if (!torneo) return;
+    const emailLimpio = emailSupervisor.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailLimpio)) {
+      setErrorSupervisor("Ingresá el email completo del usuario.");
+      return;
+    }
+    if (!/^[0-9a-fA-F-]{36}$/.test(torneo.id)) {
+      setErrorSupervisor("Los supervisores solo se pueden asignar a torneos reales.");
+      return;
     }
 
-    setTodosSupervisores((prev) =>
-      prev.map((s) =>
-        s.id === supervisorSeleccionadoId
-          ? { ...s, torneosIds: [...s.torneosIds, torneo.id] }
-          : s
-      )
-    );
-    toast.exito("Supervisor asignado con éxito");
-    setModalAsignarSupervisor(false);
+    setErrorSupervisor(null);
+    setAsignandoSupervisor(true);
+    try {
+      const usuario = await apiBuscarUsuarioPorEmail(emailLimpio);
+      if (!usuario) {
+        setErrorSupervisor("No hay ningún usuario activo registrado con ese email.");
+        return;
+      }
+      const res = await apiAsignarSupervisor(torneo.id, { usuarioId: usuario.id });
+      const nuevo: Supervisor = {
+        id: res.usuarioId,
+        nombre: res.apellido ? `${res.nombre} ${res.apellido}` : res.nombre,
+        email: res.email,
+        torneosIds: [torneo.id],
+      };
+      setTodosSupervisores((prev) => [...prev.filter((s) => s.id !== nuevo.id), nuevo]);
+      toast.exito("Supervisor asignado con éxito");
+      setModalAsignarSupervisor(false);
+    } catch (err) {
+      setErrorSupervisor(mensajeDeError(err, "Error al asignar supervisor"));
+    } finally {
+      setAsignandoSupervisor(false);
+    }
   }
 
   function desasignarSupervisor(s: Supervisor) {
@@ -2190,62 +2202,42 @@ export default function TorneoDetalle({ id }: { id: string }) {
 
             <h3>Asignar supervisor</h3>
             <p className="bo-muted" style={{ marginTop: "-.5rem", marginBottom: "1.2rem", fontSize: ".88rem" }}>
-              Seleccioná uno de los supervisores registrados para permitirle gestionar y cargar resultados en este torneo.
+              Ingresá el email de un usuario registrado para permitirle gestionar y cargar resultados en este torneo.
             </p>
 
-            {supervisoresDisponibles.length > 0 ? (
-              <form onSubmit={handleAsignarSupervisor}>
-                <div className="bo-field">
-                  <label htmlFor="supervisor-select">Supervisor</label>
-                  <select
-                    id="supervisor-select"
-                    className="bo-input"
-                    value={supervisorSeleccionadoId}
-                    onChange={(e) => setSupervisorSeleccionadoId(e.target.value)}
-                  >
-                    {supervisoresDisponibles.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.nombre} ({s.email})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {errorSupervisor && (
-                  <p className="bo-field-error" style={{ marginTop: ".5rem" }}>
-                    {errorSupervisor}
-                  </p>
-                )}
-
-                <div className="modal-form-actions" style={{ marginTop: "1.2rem" }}>
-                  <button
-                    type="button"
-                    className="btn btn-outline-dark"
-                    onClick={() => setModalAsignarSupervisor(false)}
-                  >
-                    Cancelar
-                  </button>
-                  <button type="submit" className="btn btn-dark">
-                    Asignar al torneo
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <div>
-                <p className="bo-empty-note">
-                  Todos los supervisores registrados ya están asignados a este torneo o todavía no creaste ningún supervisor.
+            <form onSubmit={handleAsignarSupervisor} noValidate>
+              <div className="bo-field">
+                <label htmlFor="supervisor-email">Email del usuario</label>
+                <input
+                  id="supervisor-email"
+                  className="bo-input"
+                  type="email"
+                  value={emailSupervisor}
+                  onChange={(e) => setEmailSupervisor(e.target.value)}
+                  placeholder="Ej: usuario@gmail.com"
+                  aria-invalid={Boolean(errorSupervisor)}
+                  autoFocus
+                />
+                <p className="bo-field-hint">
+                  Se busca el email completo, tal cual. Un usuario puede supervisar un solo torneo.
                 </p>
-                <div className="modal-form-actions" style={{ marginTop: "1rem" }}>
-                  <button
-                    type="button"
-                    className="btn btn-outline-dark"
-                    onClick={() => setModalAsignarSupervisor(false)}
-                  >
-                    Cerrar
-                  </button>
-                </div>
               </div>
-            )}
+
+              <MensajeError mensaje={errorSupervisor} />
+
+              <div className="modal-form-actions" style={{ marginTop: "1.2rem" }}>
+                <button
+                  type="button"
+                  className="btn btn-outline-dark"
+                  onClick={() => setModalAsignarSupervisor(false)}
+                >
+                  Cancelar
+                </button>
+                <button type="submit" className="btn btn-dark" disabled={asignandoSupervisor}>
+                  {asignandoSupervisor ? "Asignando..." : "Asignar al torneo"}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

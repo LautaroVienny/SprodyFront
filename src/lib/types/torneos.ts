@@ -116,6 +116,8 @@ export interface TorneoCardResponse {
   fechaLimitePronosticos?: string | null;
   criterioDesempate?: string;
   puestosConPremio?: number;
+  /** Solo en la tarjeta completa. */
+  estado?: "activo" | "finalizado";
 }
 
 export interface TorneoPaginationMeta {
