@@ -7,11 +7,8 @@ import BackofficeHeader from "@/components/BackofficeHeader";
 import Paginacion from "@/components/Paginacion";
 import { CloseIcon, CopyIcon, EditIcon, TrashIcon } from "@/components/BackofficeIcons";
 import {
-  actualizarTorneo,
   calcularPozo,
-  eliminarTorneo,
   obtenerLinkInvitacionTorneo,
-  TORNEOS,
   type EstadoTorneo,
   type Torneo,
 } from "@/data/torneos";
@@ -41,7 +38,7 @@ import type {
   PlantillaResponse,
   TorneoCardResponse,
 } from "@/lib/types/torneos";
-import { MensajeError, mensajeDeError, useToast } from "@/components/feedback/FeedbackProvider";
+import { MensajeError, mensajeDeError, useErrorModal, useToast } from "@/components/feedback/FeedbackProvider";
 
 
 type Filtro = "Todos" | "Activos" | "Próximos" | "Finalizados";
@@ -129,6 +126,7 @@ function TorneosContenido() {
 
   // Modal para confirmar eliminación
   const [torneoAEliminar, setTorneoAEliminar] = useState<Torneo | null>(null);
+  const [errorEliminar, setErrorEliminar] = useErrorModal(torneoAEliminar);
 
   // Modal para editar datos del torneo (mismo formulario que al crearlo)
   const [torneoEditando, setTorneoEditando] = useState<Torneo | null>(null);
@@ -310,8 +308,9 @@ function TorneosContenido() {
           ? pozoLimpio || "Sin pozo monetario"
           : calcularPozo(costoLimpio || undefined, torneoEditando.jugadores),
       };
-      actualizarTorneo(torneoEditando.id, datosActualizados);
-      setTorneosList([...TORNEOS]);
+      setTorneosList((prev) =>
+        prev.map((t) => (t.id === torneoEditando.id ? { ...t, ...datosActualizados } : t))
+      );
     }
     toast.exito("Cambios guardados con éxito");
     cerrarEditar();
@@ -329,8 +328,15 @@ function TorneosContenido() {
 
   function confirmarEliminar() {
     if (!torneoAEliminar) return;
-    eliminarTorneo(torneoAEliminar.id);
-    setTorneosList([...TORNEOS]);
+    // El back todavía no expone DELETE /torneos/:id: no se simula un borrado que no ocurre.
+    // Nunca se reemplaza la lista por los datos de prueba (src/data): la tabla siempre refleja el back.
+    if (/^[0-9a-fA-F-]{36}$/.test(torneoAEliminar.id)) {
+      setErrorEliminar("Eliminar torneos todavía no está disponible en el servidor.");
+      return;
+    }
+    const eliminado = torneoAEliminar;
+    setTorneosList((prev) => prev.filter((t) => t.id !== eliminado.id));
+    toast.exito(`Se eliminó el torneo ${eliminado.nombre}`);
     setTorneoAEliminar(null);
   }
 
@@ -517,6 +523,8 @@ function TorneosContenido() {
             <p style={{ fontSize: ".92rem", color: "var(--suave-claro)", marginBottom: "1.4rem" }}>
               ¿Estás seguro de que querés eliminar el torneo <strong>&ldquo;{torneoAEliminar.nombre}&rdquo;</strong>? Esta acción no se puede deshacer y borrará todos los datos asociados.
             </p>
+
+            <MensajeError mensaje={errorEliminar} />
 
             <div className="modal-form-actions">
               <button
