@@ -4,6 +4,7 @@ import "@fontsource/montserrat/500.css";
 import "@fontsource/montserrat/700.css";
 import "@fontsource/montserrat/800.css";
 import "./globals.css";
+import SesionSync from "@/components/SesionSync";
 
 export const metadata: Metadata = {
   title: "Sprody · Tu prode deportivo",
@@ -21,7 +22,10 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="es-AR">
-      <body>{children}</body>
+      <body>
+        <SesionSync />
+        {children}
+      </body>
     </html>
   );
 }
