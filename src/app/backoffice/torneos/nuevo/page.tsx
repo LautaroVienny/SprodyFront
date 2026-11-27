@@ -10,7 +10,6 @@ import type { DeporteResponse, PlantillaResponse } from "@/lib/types/torneos";
 import {
   MAX_LONGITUD_ALIAS,
   MAX_LONGITUD_CIUDAD,
-  MAX_LONGITUD_COSTO,
   MAX_LONGITUD_DIRECCION,
   MAX_LONGITUD_NOMBRE_TORNEO,
   MAX_LONGITUD_POZO,
@@ -18,6 +17,14 @@ import {
 } from "@/lib/validaciones";
 
 type Visibilidad = "publico" | "privado";
+type TipoInscripcion = "gratis" | "costo";
+
+// Monto de inscripción: solo dígitos (pesos enteros), hasta 999.999.999.
+const MAX_DIGITOS_MONTO = 9;
+
+function soloDigitos(valor: string): string {
+  return valor.replace(/[^0-9]/g, "").replace(/^0+/, "").slice(0, MAX_DIGITOS_MONTO);
+}
 
 export default function NuevoTorneoPage() {
   const router = useRouter();
@@ -32,7 +39,9 @@ export default function NuevoTorneoPage() {
   const [cierre, setCierre] = useState("30 min antes del arranque");
   const [premios, setPremios] = useState("Solo al primero");
   const [pozo, setPozo] = useState("");
-  const [costoInscripcion, setCostoInscripcion] = useState("");
+  const [tipoInscripcion, setTipoInscripcion] = useState<TipoInscripcion>("gratis");
+  const [montoInscripcion, setMontoInscripcion] = useState("");
+  const [errorMonto, setErrorMonto] = useState("");
   const [aliasTransferencia, setAliasTransferencia] = useState("");
   const [ciudad, setCiudad] = useState("");
   const [direccion, setDireccion] = useState("");
@@ -91,6 +100,11 @@ export default function NuevoTorneoPage() {
 
     if (!deporteId) {
       setError("Elegí un deporte.");
+      return;
+    }
+
+    if (visibilidad === "privado" && tipoInscripcion === "costo" && !(Number(montoInscripcion) > 0)) {
+      setErrorMonto("Ingresá el monto de la inscripción (mayor a 0).");
       return;
     }
 
@@ -323,18 +337,59 @@ export default function NuevoTorneoPage() {
             ) : (
               <>
                 <div className="bo-field">
-                  <label htmlFor="t-costo">Valor de la inscripción</label>
+                  <label id="t-inscripcion-label">Inscripción</label>
+                  <div className="bo-segmented" role="group" aria-labelledby="t-inscripcion-label">
+                    <button
+                      type="button"
+                      aria-pressed={tipoInscripcion === "gratis"}
+                      onClick={() => {
+                        setTipoInscripcion("gratis");
+                        setErrorMonto("");
+                      }}
+                    >
+                      Gratis
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={tipoInscripcion === "costo"}
+                      onClick={() => setTipoInscripcion("costo")}
+                    >
+                      Con costo
+                    </button>
+                  </div>
+                  <p className="bo-field-hint">
+                    {tipoInscripcion === "gratis"
+                      ? "Los jugadores se suman sin pagar."
+                      : "Cada jugador abona el monto antes de participar."}
+                  </p>
+                </div>
+
+                {tipoInscripcion === "costo" && (
+                  <>
+                <div className="bo-field">
+                  <label htmlFor="t-costo">Valor de la inscripción ($)</label>
                   <input
                     id="t-costo"
                     className="bo-input"
                     type="text"
-                    value={costoInscripcion}
-                    onChange={(e) => setCostoInscripcion(e.target.value.slice(0, MAX_LONGITUD_COSTO))}
-                    maxLength={MAX_LONGITUD_COSTO}
-                    placeholder="Ej: $5.000 o Gratis"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    autoComplete="off"
+                    value={montoInscripcion}
+                    onChange={(e) => {
+                      // Solo dígitos: se descartan puntos, comas, signos y letras.
+                      setMontoInscripcion(soloDigitos(e.target.value));
+                      if (errorMonto) setErrorMonto("");
+                    }}
+                    placeholder="Ej: 5000"
+                    aria-invalid={Boolean(errorMonto)}
+                    aria-describedby="t-costo-ayuda"
                   />
-                  <p className="bo-field-hint">
-                    Monto que debe abonar cada jugador para participar del torneo (máx. {MAX_LONGITUD_COSTO}).
+                  {errorMonto && <p className="bo-field-error">{errorMonto}</p>}
+                  <p className="bo-field-hint" id="t-costo-ayuda">
+                    {Number(montoInscripcion) > 0
+                      ? `Cada jugador abona $${Number(montoInscripcion).toLocaleString("es-AR")}.`
+                      : "Monto en pesos, solo números y sin puntos."}
                   </p>
                 </div>
 
@@ -353,6 +408,8 @@ export default function NuevoTorneoPage() {
                     Alias bancario o CVU donde los jugadores deben transferir el dinero (máx. {MAX_LONGITUD_ALIAS}).
                   </p>
                 </div>
+                  </>
+                )}
               </>
             )}
           </div>
