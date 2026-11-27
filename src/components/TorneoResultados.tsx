@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { getTorneo, type Fecha, type Goleador, type PartidoFixture } from "@/data/torneos";
+import { useConfirm } from "@/components/feedback/FeedbackProvider";
 
 const MAX_GOLES = 30;
 
@@ -17,6 +18,7 @@ export default function TorneoResultados({ id }: { id: string }) {
 
   const [fixture, setFixture] = useState<Fecha[]>(torneo?.fixture ?? []);
   const [partido, setPartido] = useState<PartidoFixture | null>(null);
+  const confirmar = useConfirm();
   const [golesLocal, setGolesLocal] = useState("");
   const [golesVisitante, setGolesVisitante] = useState("");
   const [goleadoresLocal, setGoleadoresLocal] = useState<string[]>([]);
@@ -88,11 +90,14 @@ export default function TorneoResultados({ id }: { id: string }) {
     cerrar();
   }
 
-  function handleAnular() {
+  async function handleAnular() {
     if (!partido) return;
-    const ok = window.confirm(
-      "¿Seguro que querés anular este resultado? El partido vuelve a quedar sin resultado cargado."
-    );
+    const ok = await confirmar({
+      titulo: "Anular resultado",
+      mensaje: "¿Seguro que querés anular este resultado? El partido vuelve a quedar sin resultado cargado.",
+      textoConfirmar: "Anular resultado",
+      peligroso: true,
+    });
     if (!ok) return;
     setFixture((prev) =>
       prev.map((f) => ({

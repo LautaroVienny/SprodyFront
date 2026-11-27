@@ -123,8 +123,8 @@ export default function SupervisorTorneos() {
                 </tr>
               ) : error ? (
                 <tr>
-                  <td colSpan={6} className="bo-table-empty" style={{ color: "#c83b31" }}>
-                    {error}
+                  <td colSpan={6} className="bo-table-empty bo-load-error">
+                    <span role="alert">{error}</span>
                   </td>
                 </tr>
               ) : (

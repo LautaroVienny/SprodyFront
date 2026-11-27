@@ -15,6 +15,12 @@
   --suave-claro: #565C63;   /* texto secundario sobre fondo claro */
   --suave-oscuro: #B7BCC1;  /* texto secundario sobre fondo oscuro */
   --borde-oscuro: rgba(217, 217, 217, 0.18);
+  /* Estados (feedback): usar siempre estas variables, nunca el hex */
+  --error: #c83b31;          /* texto y bordes de error sobre fondo claro */
+  --error-fuerte: #E0453A;   /* fondos de error y botón peligroso */
+  --error-claro: #FF9A9E;    /* texto de error sobre fondo oscuro (login) */
+  --error-fondo: rgba(224, 69, 58, .08);
+  --exito: #1f8a3b;          /* texto de éxito / puntos positivos sobre fondo claro */
 
   --ancho: 1120px;
   --gap: 1.25rem;
@@ -425,7 +431,7 @@ button { font-family: inherit; }
 
 .login-error {
   background: rgba(255,107,112,.12);
-  color: #FF9A9E;
+  color: var(--error-claro);
   border: 1px solid rgba(255,107,112,.35);
   border-radius: 10px;
   padding: .7rem .9rem;
@@ -653,7 +659,7 @@ select.login-input option { background: var(--carbon-2); color: var(--offwhite);
   margin: .4rem 0 0;
   font-size: .78rem;
   font-weight: 600;
-  color: #FF9A9E;
+  color: var(--error-claro);
 }
 
 @media (max-width: 480px) {
@@ -865,11 +871,11 @@ select.bo-input {
 
 .bo-empty-note { margin: 0; color: var(--suave-claro); font-size: .92rem; }
 
-.btn-danger { background: #E0453A; color: var(--blanco); }
-.btn-danger:hover { background: #c83b31; }
+.btn-danger { background: var(--error-fuerte); color: var(--blanco); }
+.btn-danger:hover { background: var(--error); }
 
 .bo-danger-zone { border-color: rgba(224, 69, 58, .4); }
-.bo-danger-zone h2 { color: #c83b31; }
+.bo-danger-zone h2 { color: var(--error); }
 .bo-danger-zone p { color: var(--suave-claro); font-size: .9rem; margin-bottom: 1.1rem; }
 
 
@@ -1017,7 +1023,7 @@ select.bo-input {
   background: none;
   border: 0;
   padding: 0;
-  color: #c83b31;
+  color: var(--error);
   font: 700 .8rem "Montserrat", sans-serif;
   cursor: pointer;
   text-align: left;
@@ -1381,11 +1387,6 @@ select.bo-input {
 .modal-form-actions { display: flex; gap: .75rem; margin-top: .5rem; }
 .modal-form-actions .btn { flex: 1 1 0; }
 
-.bo-form-error {
-  margin: -.4rem 0 .9rem;
-  font: 700 .82rem "Montserrat", sans-serif;
-  color: #c83b31;
-}
 
 /* ---------- Participantes ---------- */
 .participantes-search {
@@ -1486,12 +1487,12 @@ select.bo-input {
 }
 .bo-icon-btn:hover { border-color: var(--carbon); background: var(--offwhite); }
 .bo-icon-btn svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.bo-icon-btn-danger { color: #c83b31; }
-.bo-icon-btn-danger:hover { border-color: #c83b31; background: rgba(224, 69, 58, .06); }
+.bo-icon-btn-danger { color: var(--error); }
+.bo-icon-btn-danger:hover { border-color: var(--error); background: rgba(224, 69, 58, .06); }
 
-.bo-field-error { margin: .4rem 0 0; font-size: .78rem; font-weight: 600; color: #c83b31; }
+.bo-field-error { margin: .4rem 0 0; font-size: .78rem; font-weight: 600; color: var(--error); }
 .bo-field-hint { margin: .45rem 0 0; font-size: .78rem; color: var(--suave-claro); }
-.bo-input[aria-invalid="true"] { border-color: #c83b31; }
+.bo-input[aria-invalid="true"] { border-color: var(--error); }
 .bo-muted { color: var(--suave-claro); }
 
 .bo-modal-actions { display: flex; flex-direction: column; gap: .6rem; margin-top: 1.4rem; }
@@ -1514,28 +1515,25 @@ select.bo-input {
 .bo-check-row:hover { background: var(--offwhite); }
 .bo-check-row input { width: 17px; height: 17px; accent-color: var(--carbon); flex: none; }
 
-.bo-success-note {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: .85rem 1rem;
-  border-radius: 12px;
-  background: var(--lima);
-  color: var(--carbon);
-  font-size: .9rem;
-  font-weight: 600;
-}
-.bo-success-note button { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
-.bo-success-note button:hover { background: rgba(15, 17, 19, .1); }
-.bo-success-note svg { width: 14px; height: 14px; fill: none; stroke: var(--carbon); stroke-width: 2.2; stroke-linecap: round; }
 
-/* Toast flotante que desaparece solo */
-.bo-toast {
+/* Toasts flotantes (FeedbackProvider): se apilan abajo a la derecha y desaparecen solos */
+.bo-toast-stack {
   position: fixed;
   bottom: 2rem;
   right: 2rem;
   z-index: 999;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: .6rem;
+  max-width: min(420px, calc(100vw - 2rem));
+  pointer-events: none;
+}
+@media (max-width: 600px) {
+  .bo-toast-stack { right: 1rem; bottom: 1rem; left: 1rem; align-items: stretch; }
+}
+.bo-toast {
+  pointer-events: auto;
   display: flex;
   align-items: center;
   gap: .8rem;
@@ -1561,6 +1559,51 @@ select.bo-input {
   font-weight: 800;
   flex: none;
 }
+.bo-toast-texto { flex: 1; }
+.bo-toast-cerrar {
+  flex: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  opacity: .7;
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 .1rem;
+}
+.bo-toast-cerrar:hover { opacity: 1; }
+.bo-toast-error { border-left-color: var(--error-fuerte); }
+.bo-toast-error .bo-toast-icon { background: var(--error-fuerte); color: var(--blanco); }
+.bo-toast-info { border-left-color: var(--blanco); }
+.bo-toast-info .bo-toast-icon { background: var(--blanco); color: var(--carbon); }
+
+/* Estado informativo que queda a la vista (ej. solicitud pendiente) */
+.bo-info-note {
+  margin: .5rem 0 .8rem;
+  padding: .6rem .85rem;
+  border-left: 3px solid var(--lima);
+  background: var(--offwhite);
+  color: var(--carbon);
+  font-size: .88rem;
+  font-weight: 600;
+  border-radius: 8px;
+}
+
+/* Error al cargar datos de una pantalla o tabla (ErrorCarga) */
+.bo-load-error { color: var(--error); font-weight: 600; }
+
+/* Error dentro de un modal o formulario abierto (MensajeError) */
+.bo-inline-error {
+  background: var(--error-fondo);
+  color: var(--error);
+  border: 1px solid rgba(224, 69, 58, .35);
+  border-radius: 10px;
+  padding: .7rem .9rem;
+  font-size: .85rem;
+  font-weight: 600;
+  margin: .4rem 0 1rem;
+}
+
 @keyframes boToastIn {
   from { opacity: 0; transform: translateY(12px); }
   to { opacity: 1; transform: translateY(0); }
@@ -1745,7 +1788,7 @@ select.bo-input {
 .jg-match-actions .btn { width: min(100%, 320px); }
 .jg-match-resultado { margin: 0; text-align: center; font-size: .88rem; font-weight: 600; color: var(--suave-claro); }
 .jg-acierto { color: #1f8a3b; font-weight: 800; }
-.jg-fallado { color: #c83b31; font-weight: 800; }
+.jg-fallado { color: var(--error); font-weight: 800; }
 
 /* ---------- Ranking: podio ---------- */
 .jg-podio-card { padding-bottom: 1.5rem; }

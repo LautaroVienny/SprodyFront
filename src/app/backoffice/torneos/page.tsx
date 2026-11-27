@@ -41,6 +41,7 @@ import type {
   PlantillaResponse,
   TorneoCardResponse,
 } from "@/lib/types/torneos";
+import { MensajeError, mensajeDeError, useToast } from "@/components/feedback/FeedbackProvider";
 
 
 type Filtro = "Todos" | "Activos" | "Próximos" | "Finalizados";
@@ -70,7 +71,7 @@ function TorneosContenido() {
     Record<string, { deporteId: string; plantillaId: string }>
   >({});
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
-  const [toastMensaje, setToastMensaje] = useState("");
+  const toast = useToast();
   const [filtro, setFiltro] = useState<Filtro>("Todos");
   const [busqueda, setBusqueda] = useState("");
   const [paginaActual, setPaginaActual] = useState(1);
@@ -118,20 +119,13 @@ function TorneosContenido() {
   // Verificar si venimos de crear un torneo (?creado=1)
   useEffect(() => {
     if (searchParams.get("creado") === "1") {
-      setToastMensaje("¡Torneo creado con éxito!");
+      toast.exito("¡Torneo creado con éxito!");
       // Limpiar el parámetro de la URL
       window.history.replaceState(null, "", "/backoffice/torneos");
     }
   }, [searchParams]);
 
   // Temporizador para que el toast siempre desaparezca a los 3 segundos
-  useEffect(() => {
-    if (!toastMensaje) return;
-    const timer = setTimeout(() => {
-      setToastMensaje("");
-    }, 3000);
-    return () => clearTimeout(timer);
-  }, [toastMensaje]);
 
   // Modal para confirmar eliminación
   const [torneoAEliminar, setTorneoAEliminar] = useState<Torneo | null>(null);
@@ -212,11 +206,10 @@ function TorneosContenido() {
       }
 
       await navigator.clipboard.writeText(link);
-      setToastMensaje(`Link de invitación copiado: ${t.nombre}`);
+      toast.exito(`Link de invitación copiado: ${t.nombre}`);
     } catch (err: any) {
-      setToastMensaje(err.message || "No se pudo generar el link");
+      toast.error(mensajeDeError(err, "No se pudo generar el link"));
     } finally {
-      setTimeout(() => setToastMensaje(""), 3000);
     }
   }
 
@@ -320,7 +313,7 @@ function TorneosContenido() {
       actualizarTorneo(torneoEditando.id, datosActualizados);
       setTorneosList([...TORNEOS]);
     }
-    setToastMensaje("Cambios guardados con éxito");
+    toast.exito("Cambios guardados con éxito");
     cerrarEditar();
   } catch (err: any) {
     setErrorEditar(err.message || "Error al actualizar el torneo en el servidor.");
@@ -414,8 +407,8 @@ function TorneosContenido() {
                     </tr>
                   ) : errorCarga ? (
                     <tr>
-                      <td colSpan={7} className="bo-table-empty" style={{ color: "#c83b31" }}>
-                        {errorCarga}
+                      <td colSpan={7} className="bo-table-empty bo-load-error">
+                        <span role="alert">{errorCarga}</span>
                       </td>
                     </tr>
                   ) : (
@@ -567,11 +560,7 @@ function TorneosContenido() {
 
             <h3>Editar torneo</h3>
 
-            {errorEditar && (
-              <div className="login-error" role="alert" style={{ marginBottom: "1.2rem" }}>
-                {errorEditar}
-              </div>
-            )}
+            <MensajeError mensaje={errorEditar} />
 
             <form onSubmit={handleGuardarEdicion}>
               <div className="bo-form-grid" style={{ marginBottom: "1.2rem" }}>
@@ -785,12 +774,6 @@ function TorneosContenido() {
         </div>
       )}
       {/* Toast de confirmación flotante */}
-      {toastMensaje && (
-        <div className="bo-toast" role="status" aria-live="polite">
-          <span className="bo-toast-icon">✓</span>
-          <span>{toastMensaje}</span>
-        </div>
-      )}
     </div>
   );
 }

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import BackofficeHeader from "@/components/BackofficeHeader";
+import { MensajeError } from "@/components/feedback/FeedbackProvider";
 import { apiCrearTorneo, apiListarDeportes, apiListarPlantillas } from "@/lib/api";
 import type { DeporteResponse, PlantillaResponse } from "@/lib/types/torneos";
 import {
@@ -139,11 +140,7 @@ export default function NuevoTorneoPage() {
           <Link href="/backoffice/torneos">Torneos</Link> / <strong>Nuevo torneo</strong>
         </p>
 
-        {error && (
-          <div className="login-error" role="alert" style={{ marginBottom: "1.5rem" }}>
-            {error}
-          </div>
-        )}
+        <MensajeError mensaje={error} />
 
         <form className="bo-form bo-form-wide" onSubmit={handleSubmit}>
           <div className="bo-form-grid">

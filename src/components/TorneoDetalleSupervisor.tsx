@@ -11,6 +11,7 @@ import ResultadosTorneo, { type ResultadoCargado } from "@/components/Resultados
 import TablaPosicionesTorneo from "@/components/TablaPosicionesTorneo";
 import { calcularCierreTexto } from "@/lib/cierre";
 import { apiListarTorneos, apiCargarResultado, apiListarPartidos, apiListarEquipos } from "@/lib/api";
+import { mensajeDeError, MensajeError, useToast } from "@/components/feedback/FeedbackProvider";
 
 const DIAS_SEMANA = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
 
@@ -75,15 +76,7 @@ export default function TorneoDetalleSupervisor({ id }: { id: string }) {
 
   const [tab, setTabState] = useState<TabId>(() => tabDesdeParam(searchParams.get("tab")));
   const [fixture, setFixture] = useState<Fecha[]>(torneoInicial?.fixture ?? []);
-  const [toastMensaje, setToastMensaje] = useState("");
-
-  useEffect(() => {
-    if (!toastMensaje) return;
-    const timer = setTimeout(() => {
-      setToastMensaje("");
-    }, 3000);
-    return () => clearTimeout(timer);
-  }, [toastMensaje]);
+  const toast = useToast();
 
   // ---------- "Agregar partido" ----------
   const [modalPartidoAbierto, setModalPartidoAbierto] = useState(false);
@@ -310,7 +303,7 @@ export default function TorneoDetalleSupervisor({ id }: { id: string }) {
       return prev.map((f) => (f.numero === numero ? { ...f, partidos: [...f.partidos, nuevoPartido] } : f));
     });
 
-    setToastMensaje("Partido agregado al fixture");
+    toast.exito("Partido agregado al fixture");
     cerrarNuevoPartido();
   }
 
@@ -322,9 +315,9 @@ export default function TorneoDetalleSupervisor({ id }: { id: string }) {
           marcadorLocal: r.golesLocal,
           marcadorVisitante: r.golesVisitante,
         });
-        setToastMensaje("Resultado guardado con éxito");
+        toast.exito("Resultado guardado con éxito");
       } catch (err: any) {
-        alert(err.message || "Error al guardar el resultado");
+        toast.error(mensajeDeError(err, "Error al guardar el resultado"));
         return;
       }
     }
@@ -375,7 +368,7 @@ export default function TorneoDetalleSupervisor({ id }: { id: string }) {
                       if (navigator?.clipboard?.writeText) {
                         navigator.clipboard.writeText(link).catch(() => {});
                       }
-                      setToastMensaje("¡Link del torneo copiado al portapapeles!");
+                      toast.exito("¡Link del torneo copiado al portapapeles!");
                     }}
                   >
                     <CopyIcon />
@@ -539,7 +532,7 @@ export default function TorneoDetalleSupervisor({ id }: { id: string }) {
                 />
               </div>
 
-              {plError && <p className="bo-form-error">{plError}</p>}
+              <MensajeError mensaje={plError} />
 
               <div className="modal-form-actions">
                 <button type="button" className="btn btn-outline-dark" onClick={cerrarNuevoPartido}>
@@ -561,13 +554,6 @@ export default function TorneoDetalleSupervisor({ id }: { id: string }) {
           </button>
         ))}
       </nav>
-
-      {toastMensaje && (
-        <div className="bo-toast" role="status" aria-live="polite">
-          <span className="bo-toast-icon">✓</span>
-          <span>{toastMensaje}</span>
-        </div>
-      )}
     </>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import BackofficeHeader from "@/components/BackofficeHeader";
 import Paginacion from "@/components/Paginacion";
 import { CloseIcon, EditIcon, PlusIcon, TrashIcon } from "@/components/BackofficeIcons";
@@ -12,6 +12,7 @@ import {
   type Deporte,
   type TipoPuntuacion,
 } from "@/data/deportes";
+import { useToast } from "@/components/feedback/FeedbackProvider";
 
 type ModoFormulario = "nuevo" | "editar";
 
@@ -19,18 +20,11 @@ export default function DeportesPage() {
   const [deportes, setDeportes] = useState<Deporte[]>(DEPORTES);
   const [deporteAEliminar, setDeporteAEliminar] = useState<Deporte | null>(null);
   const [bloqueoEliminarMsg, setBloqueoEliminarMsg] = useState("");
-  const [toastMensaje, setToastMensaje] = useState("");
+  const toast = useToast();
   const [paginaActual, setPaginaActual] = useState(1);
   const DEPORTES_POR_PAGINA = 10;
 
   // El toast flotante desaparece solo a los 3 segundos
-  useEffect(() => {
-    if (!toastMensaje) return;
-    const timer = setTimeout(() => {
-      setToastMensaje("");
-    }, 3000);
-    return () => clearTimeout(timer);
-  }, [toastMensaje]);
 
   // Modal de "Crear deporte" / "Editar deporte" (comparten el mismo formulario).
   const [modoFormulario, setModoFormulario] = useState<ModoFormulario | null>(null);
@@ -91,7 +85,7 @@ export default function DeportesPage() {
           d.id === deporteEditandoId ? { ...d, nombre: nombreLimpio, tipoPuntuacion } : d
         )
       );
-      setToastMensaje("Cambios guardados con éxito");
+      toast.exito("Cambios guardados con éxito");
     } else {
       // TODO: conectar con el backend real para crear el deporte.
       const nuevo: Deporte = {
@@ -100,7 +94,7 @@ export default function DeportesPage() {
         tipoPuntuacion,
       };
       setDeportes((prev) => [...prev, nuevo]);
-      setToastMensaje("Deporte creado con éxito");
+      toast.exito("Deporte creado con éxito");
     }
     cerrarFormulario();
   }
@@ -121,7 +115,7 @@ export default function DeportesPage() {
   function confirmarEliminar() {
     if (!deporteAEliminar) return;
     setDeportes((prev) => prev.filter((x) => x.id !== deporteAEliminar.id));
-    setToastMensaje(`Se eliminó el deporte ${deporteAEliminar.nombre}`);
+    toast.exito(`Se eliminó el deporte ${deporteAEliminar.nombre}`);
     setDeporteAEliminar(null);
   }
 
@@ -327,12 +321,6 @@ export default function DeportesPage() {
         </div>
       )}
       {/* Toast flotante */}
-      {toastMensaje && (
-        <div className="bo-toast" role="status" aria-live="polite">
-          <span className="bo-toast-icon">✓</span>
-          <span>{toastMensaje}</span>
-        </div>
-      )}
     </div>
   );
 }

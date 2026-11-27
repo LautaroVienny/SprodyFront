@@ -174,7 +174,7 @@ export default function MisTorneosPage() {
                 {cargando ? (
           <p className="bo-empty-note">Cargando tus torneos...</p>
         ) : error ? (
-          <p className="bo-empty-note" style={{ color: "#c83b31" }}>{error}</p>
+          <p className="bo-empty-note bo-load-error" role="alert">{error}</p>
         ) : visibles.length > 0 ? (
           <>
             <div className="jg-card-grid">

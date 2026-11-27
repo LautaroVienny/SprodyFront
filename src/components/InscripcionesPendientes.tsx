@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { apiListarSolicitudes, apiAceptarSolicitud, apiRechazarSolicitud } from "@/lib/api";
 import { inscripcionesPendientes, type Inscripcion } from "@/data/inscripciones";
+import { MensajeError, mensajeDeError, useErrorModal, useToast } from "@/components/feedback/FeedbackProvider";
 
 
 export default function InscripcionesPendientes({
@@ -19,6 +20,8 @@ export default function InscripcionesPendientes({
   const [pendientes, setPendientes] = useState<Inscripcion[]>(() => inscripcionesPendientes(torneoId));
   const [cargando, setCargando] = useState(false);
   const [solicitudARechazar, setSolicitudARechazar] = useState<Inscripcion | null>(null);
+  const [errorRechazo, setErrorRechazo] = useErrorModal(solicitudARechazar);
+  const toast = useToast();
   const [rechazando, setRechazando] = useState(false);
 
   useEffect(() => {
@@ -56,7 +59,7 @@ export default function InscripcionesPendientes({
       try {
         await apiAceptarSolicitud(i.id);
       } catch (err: any) {
-        alert(err.message || "Error al aceptar solicitud");
+        toast.error(mensajeDeError(err, "Error al aceptar solicitud"));
         return;
       }
     }
@@ -74,7 +77,7 @@ export default function InscripcionesPendientes({
       try {
         await apiRechazarSolicitud(i.id);
       } catch (err: any) {
-        alert(err.message || "Error al rechazar solicitud");
+        setErrorRechazo(mensajeDeError(err, "Error al rechazar solicitud"));
         setRechazando(false);
         return;
       }
@@ -171,6 +174,7 @@ export default function InscripcionesPendientes({
               </strong>
               . Se quitará de la lista de pendientes y no formará parte de este torneo.
             </p>
+            <MensajeError mensaje={errorRechazo} />
             <div className="modal-form-actions">
               <button
                 type="button"
