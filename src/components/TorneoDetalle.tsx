@@ -23,6 +23,8 @@ import {
   apiEliminarParticipante,
   apiListarEquipos,
   apiCrearEquipo,
+  apiEliminarEquipo,
+  ApiError,
   apiListarPartidos,
   apiCrearPartido,
   apiEditarPartido,
@@ -754,22 +756,40 @@ export default function TorneoDetalle({ id }: { id: string }) {
     resetFormularioEquipo();
   }
 
-  function confirmarEliminarEquipo() {
-    if (!equipoAEliminar) return;
-    const tienePartidos = fixture.some((f) =>
-      f.partidos.some(
-        (p) => p.equipoLocalId === equipoAEliminar.id || p.equipoVisitanteId === equipoAEliminar.id
-      )
-    );
-    if (tienePartidos) {
-      setErrorEliminarEquipo("No se puede eliminar el equipo porque ya tiene partidos asignados en el fixture.");
-      return;
-    }
+  const [eliminandoEquipo, setEliminandoEquipo] = useState(false);
 
-    setEquipos((prev) => prev.filter((eq) => eq.id !== equipoAEliminar.id));
-    // TODO: conectar con el backend real cuando esté disponible DELETE /torneos/:id/equipos/:equipoId
-    toast.exito(`Equipo "${equipoAEliminar.nombre}" eliminado`);
-    setEquipoAEliminar(null);
+  async function confirmarEliminarEquipo() {
+    if (!equipoAEliminar || eliminandoEquipo) return;
+    const equipo = equipoAEliminar;
+    setEliminandoEquipo(true);
+    try {
+      await apiEliminarEquipo(id, equipo.id);
+      setEquipos((prev) => prev.filter((eq) => eq.id !== equipo.id));
+      toast.exito(`Equipo "${equipo.nombre}" eliminado`);
+      setEquipoAEliminar(null);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) {
+        // Otro gestor ya lo quitó: sincronizar la lista.
+        toast.info("El equipo ya no está en el torneo");
+        setEquipoAEliminar(null);
+        cargarEquipos();
+        return;
+      }
+      if (err instanceof ApiError && err.status === 409 && err.datos.motivo === "equipo_con_partidos") {
+        const n = Number(err.datos.partidos) || 0;
+        setErrorEliminarEquipo(
+          `No se puede eliminar: el equipo juega ${n} ${n === 1 ? "partido" : "partidos"} en el fixture. ` +
+            "Eliminá o editá esos partidos primero."
+        );
+        return;
+      }
+      if (err instanceof ApiError && err.status === 409 && err.datos.motivo === "torneo_finalizado") {
+        setTorneo((prev: typeof torneo) => (prev ? { ...prev, estado: "Finalizado" } : prev));
+      }
+      setErrorEliminarEquipo(mensajeDeError(err, "No se pudo eliminar el equipo"));
+    } finally {
+      setEliminandoEquipo(false);
+    }
   }
 
   function handleEscudoChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -2429,8 +2449,9 @@ export default function TorneoDetalle({ id }: { id: string }) {
                 type="button"
                 className="btn btn-danger"
                 onClick={confirmarEliminarEquipo}
+                disabled={eliminandoEquipo}
               >
-                Eliminar
+                {eliminandoEquipo ? "Eliminando..." : "Eliminar"}
               </button>
             </div>
           </div>

@@ -618,6 +618,19 @@ export async function apiCrearEquipo(
   return data;
 }
 
+// Quita un equipo del torneo (ADMIN o SUPERVISOR del torneo). Responde 204 sin cuerpo.
+// Si el equipo juega algún partido, el back responde 409 { motivo: "equipo_con_partidos", partidos }.
+// Los errores se lanzan como ApiError (status + cuerpo).
+export async function apiEliminarEquipo(torneoId: string, equipoId: string): Promise<void> {
+  const res = await fetchConSesion(`${API_URL}/torneos/${torneoId}/equipos/${equipoId}`, {
+    method: "DELETE",
+  });
+  if (res.ok) return;
+  const data: Record<string, unknown> = await res.json().catch(() => ({}));
+  const mensaje = typeof data.message === "string" && data.message ? data.message : "Error al eliminar el equipo";
+  throw new ApiError(mensaje, res.status, data);
+}
+
 // Obtiene los partidos de una jornada del fixture
 export async function apiListarPartidos(
   torneoId: string,
