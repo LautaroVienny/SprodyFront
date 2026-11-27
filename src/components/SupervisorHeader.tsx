@@ -6,7 +6,7 @@ import { cerrarSesion } from "@/lib/sesion";
 
 
 const navItems = [
-  { href: "/supervisor", label: "Dashboard" },
+  { href: "/supervisor", label: "Inicio" },
   { href: "/supervisor/torneos", label: "Torneos" },
 ];
 
