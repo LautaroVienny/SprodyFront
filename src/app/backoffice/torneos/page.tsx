@@ -460,7 +460,7 @@ function TorneosContenido() {
                                 >
                                   <EditIcon />
                                 </button>
-                                <button
+                                {/* <button
                                   type="button"
                                   className="bo-icon-btn bo-icon-btn-danger"
                                   aria-label={`Eliminar torneo ${t.nombre}`}
@@ -468,7 +468,7 @@ function TorneosContenido() {
                                   onClick={(e) => abrirEliminar(t, e)}
                                 >
                                   <TrashIcon />
-                                </button>
+                                </button> */}
                               </div>
                             </td>
                           </tr>
