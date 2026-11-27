@@ -2,15 +2,12 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
-import { getTorneo, type Equipo, type Goleador } from "@/data/torneos";
-import { calcularTablaPosiciones } from "@/lib/posiciones";
-
-function agruparGoleadores(goleadores: Goleador[], equipoId: string): [string, number][] {
-  const delEquipo = goleadores.filter((g) => g.equipoId === equipoId);
-  const conteo = new Map<string, number>();
-  delEquipo.forEach((g) => conteo.set(g.jugador, (conteo.get(g.jugador) ?? 0) + 1));
-  return Array.from(conteo.entries());
-}
+import { getTorneo, type Equipo, type Fecha, type PartidoFixture, type Torneo, type EstadoTorneo } from "@/data/torneos";
+import { apiListarTorneos, apiListarEquipos, apiListarPartidos } from "@/lib/api";
+import { calcularCierreTexto } from "@/lib/cierre";
+import FixtureTorneo from "@/components/FixtureTorneo";
+import TablaPosicionesTorneo from "@/components/TablaPosicionesTorneo";
+import Escudo from "@/components/Escudo";
 
 const TABS = ["Equipos", "Fixture", "Tabla de posiciones"] as const;
 type TabId = (typeof TABS)[number];
@@ -24,38 +21,176 @@ function tabDesdeParam(param: string | null): TabId {
   return TABS.find((t) => slugTab(t) === param) ?? "Equipos";
 }
 
-function ShieldIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6l7-3z" />
-    </svg>
-  );
-}
-
-function Escudo({ src, size = "sm" }: { src?: string; size?: "sm" | "lg" }) {
-  const clase = size === "lg" ? "modal-team-crest" : "bo-team-crest";
-  if (src) {
-    // eslint-disable-next-line @next/next/no-img-element -- es una imagen subida por el admin (data URL), no un asset estático optimizable.
-    return <img src={src} alt="" className={clase} />;
-  }
-  return (
-    <span className={`${clase} bo-team-crest-placeholder`} aria-hidden="true">
-      <ShieldIcon />
-    </span>
-  );
-}
-
 export default function TorneoDetalleInvitado({ id }: { id: string }) {
-  const torneo = getTorneo(id);
+  const torneoInicial = getTorneo(id);
+  const [torneo, setTorneo] = useState<Torneo | null>(torneoInicial ?? null);
+  const [cargandoTorneo, setCargandoTorneo] = useState(!torneoInicial);
+  const [equipos, setEquipos] = useState<Equipo[]>(torneoInicial?.equipos ?? []);
+  const [fixture, setFixture] = useState<Fecha[]>(torneoInicial?.fixture ?? []);
 
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
-  // Mismo criterio que en el backoffice: el tab activo vive en la URL para
-  // que, si volvés al listado y volvés a entrar, siempre arranque fresco
-  // (ver nota de la navegación "dura" más abajo).
   const [tab, setTabState] = useState<TabId>(() => tabDesdeParam(searchParams.get("tab")));
+  const [equipoAbierto, setEquipoAbierto] = useState<Equipo | null>(null);
+
+  useEffect(() => {
+    if (torneoInicial) {
+      setTorneo(torneoInicial);
+      setEquipos(torneoInicial.equipos ?? []);
+      setFixture(torneoInicial.fixture ?? []);
+      setCargandoTorneo(false);
+      return;
+    }
+
+    let montado = true;
+    setCargandoTorneo(true);
+
+    apiListarTorneos({ tipo: "publico", limit: 50 })
+      .then((res) => {
+        if (!montado) return;
+        const encontrado = res.data.find((t) => t.id === id);
+        if (encontrado) {
+          const torneoAdaptado: Torneo = {
+            id: encontrado.id,
+            nombre: encontrado.nombre,
+            estado: "En curso" as EstadoTorneo,
+            deporte: encontrado.deporteNombre || "Fútbol",
+            pozo: "$0",
+            partidosPendientes: [],
+            equipos: [],
+            fixture: [],
+            jugadores: encontrado.cantidadParticipantes,
+            publico: encontrado.visibilidad === "publico",
+            ciudad: encontrado.ciudad || undefined,
+            direccion: encontrado.complejo || undefined,
+          };
+          setTorneo(torneoAdaptado);
+        } else {
+          setTorneo(null);
+        }
+      })
+      .catch((err) => {
+        console.error("Error al cargar torneo invitado:", err);
+        if (montado) setTorneo(null);
+      })
+      .finally(() => {
+        if (montado) setCargandoTorneo(false);
+      });
+
+    return () => {
+      montado = false;
+    };
+  }, [id, torneoInicial]);
+
+  // Carga equipos desde la API si es un torneo real
+  useEffect(() => {
+    if (!id) return;
+    const esUUID = /^[0-9a-fA-F-]{36}$/.test(id);
+    if (!esUUID) return;
+
+    apiListarEquipos(id)
+      .then((data) => {
+        let plantelesGuardados: Record<string, string[]> = {};
+        try {
+          const guardados = localStorage.getItem(`torneo_planteles_${id}`);
+          if (guardados) plantelesGuardados = JSON.parse(guardados);
+        } catch (e) {
+          console.error("Error al leer planteles de localStorage:", e);
+        }
+
+        const adaptados: Equipo[] = data.map((eq) => ({
+          id: eq.id,
+          nombre: eq.nombre,
+          puntos: 0,
+          jugadores: plantelesGuardados[eq.id] ?? [],
+        }));
+        setEquipos(adaptados);
+      })
+      .catch((err) => console.error("Error al cargar equipos:", err));
+  }, [id]);
+
+  // Adaptador de partidos
+  const adaptarPartidos = (partidos: any[]): PartidoFixture[] => {
+    return partidos.map((m) => {
+      let fechaStr = "A confirmar";
+      let horaStr = "--:--";
+      let cierreStr = "";
+      if (m.fecha) {
+        const d = new Date(m.fecha);
+        fechaStr = d.toLocaleDateString("es-AR", { weekday: "short", day: "numeric", month: "short" });
+        horaStr = d.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" });
+
+        let cfgCierre: string | null = null;
+        try {
+          cfgCierre = localStorage.getItem(`torneo_cierre_${id}`);
+        } catch {}
+        cierreStr = calcularCierreTexto(d, cfgCierre);
+      }
+      return {
+        id: m.id,
+        equipoLocalId: m.local.id,
+        equipoVisitanteId: m.visitante.id,
+        fecha: fechaStr,
+        hora: horaStr,
+        cierre: cierreStr,
+        jugado: m.estado === "jugado",
+        golesLocal: m.marcadorLocal ?? undefined,
+        golesVisitante: m.marcadorVisitante ?? undefined,
+      };
+    });
+  };
+
+  // Cargar fixture y jornadas desde la API
+  useEffect(() => {
+    if (!id) return;
+    const esUUID = /^[0-9a-fA-F-]{36}$/.test(id);
+    if (!esUUID) return;
+
+    async function cargarPartidos() {
+      try {
+        const res = await apiListarPartidos(id);
+        if (!res.data) return;
+        const jornadaActual = res.meta.jornada;
+        const partidosAdaptados = adaptarPartidos(res.data);
+        const jornadasConPartidos = res.meta.jornadas.filter((j) => j.partidos > 0 || j.numero === 1);
+
+        let todasLasJornadas: Fecha[] = [];
+        if (jornadasConPartidos.length > 1) {
+          const otrasJornadas = jornadasConPartidos.filter((j) => j.numero !== jornadaActual && j.partidos > 0);
+          const resultadosOtras = await Promise.allSettled(
+            otrasJornadas.map((j) => apiListarPartidos(id, j.numero))
+          );
+
+          todasLasJornadas = jornadasConPartidos.map((j) => {
+            if (j.numero === jornadaActual) {
+              return { numero: j.numero, partidos: partidosAdaptados };
+            }
+            const hallado = resultadosOtras.find(
+              (r) => r.status === "fulfilled" && r.value.meta.jornada === j.numero
+            );
+            if (hallado && hallado.status === "fulfilled" && hallado.value.data) {
+              return { numero: j.numero, partidos: adaptarPartidos(hallado.value.data) };
+            }
+            return { numero: j.numero, partidos: [] };
+          });
+        } else {
+          todasLasJornadas = [{ numero: jornadaActual, partidos: partidosAdaptados }];
+        }
+
+        if (todasLasJornadas.length === 0) {
+          todasLasJornadas.push({ numero: 1, partidos: partidosAdaptados });
+        }
+
+        setFixture(todasLasJornadas);
+      } catch (err) {
+        console.warn("No se pudieron cargar partidos para invitado:", err);
+      }
+    }
+
+    cargarPartidos();
+  }, [id]);
 
   useEffect(() => {
     const tabParam = searchParams.get("tab");
@@ -74,29 +209,24 @@ export default function TorneoDetalleInvitado({ id }: { id: string }) {
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   }
 
-  const [equipoAbierto, setEquipoAbierto] = useState<Equipo | null>(null);
-
-  const equipos = useMemo(() => torneo?.equipos ?? [], [torneo]);
-  const fixture = useMemo(() => torneo?.fixture ?? [], [torneo]);
-  const fixtureOrdenado = useMemo(() => {
-    return [...fixture].sort((a, b) => b.numero - a.numero);
-  }, [fixture]);
-
-  // La tabla de posiciones se calcula a partir de los partidos jugados en el fixture en tiempo real
-  const tablaPosiciones = useMemo(() => {
-    return calcularTablaPosiciones(equipos, fixture);
-  }, [equipos, fixture]);
+  if (cargandoTorneo) {
+    return (
+      <main className="bo-content wrap">
+        <section className="bo-card" style={{ textAlign: "center", padding: "3rem" }}>
+          <p className="bo-muted">Cargando torneo...</p>
+        </section>
+      </main>
+    );
+  }
 
   if (!torneo) {
     return (
       <main className="bo-content wrap">
         <p className="bo-breadcrumb">
-          {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- navegación completa (no soft-nav) a propósito, ver comentario de abajo. */}
           <a
             href="/invitado/torneos"
             onClick={(e) => {
               e.preventDefault();
-              // eslint-disable-next-line @next/next/no-location-assign-relative-destination
               window.location.href = "/invitado/torneos";
             }}
           >
@@ -108,14 +238,12 @@ export default function TorneoDetalleInvitado({ id }: { id: string }) {
           <p className="bo-empty-note">
             No encontramos ese torneo. Puede que haya sido eliminado o que el enlace esté mal.
           </p>
-          {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- navegación completa (no soft-nav) a propósito, ver comentario de la breadcrumb de arriba. */}
           <a
             href="/invitado/torneos"
             className="btn btn-dark"
             style={{ marginTop: "1rem" }}
             onClick={(e) => {
               e.preventDefault();
-              // eslint-disable-next-line @next/next/no-location-assign-relative-destination
               window.location.href = "/invitado/torneos";
             }}
           >
@@ -126,21 +254,15 @@ export default function TorneoDetalleInvitado({ id }: { id: string }) {
     );
   }
 
-  function equipoPorId(idEquipo: string): Equipo | undefined {
-    return equipos.find((e) => e.id === idEquipo);
-  }
-
   return (
     <>
       <main className="bo-content wrap torneo-detalle-content">
         <p className="bo-breadcrumb">
-          {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- navegación completa (no soft-nav) a propósito: evita que el tab quede "pegado" al volver a entrar (mismo problema que en el backoffice). */}
           <a
             href="/invitado/torneos"
             className="bo-breadcrumb-back"
             onClick={(e) => {
               e.preventDefault();
-              // eslint-disable-next-line @next/next/no-location-assign-relative-destination
               window.location.href = "/invitado/torneos";
             }}
           >
@@ -199,138 +321,11 @@ export default function TorneoDetalleInvitado({ id }: { id: string }) {
         )}
 
         {tab === "Fixture" && (
-          <section className="bo-card fixture-card">
-            <div className="bo-card-head">
-              <h2>Fixture</h2>
-            </div>
-
-            <div className="fixture-content">
-              {fixtureOrdenado.map((fecha) => (
-                <div key={fecha.numero} className="fixture-fecha">
-                  <div className="fixture-fecha-head">Fecha {fecha.numero}</div>
-
-                  <ul className="fixture-partidos">
-                    {fecha.partidos.map((p) => {
-                      const local = equipoPorId(p.equipoLocalId);
-                      const visitante = equipoPorId(p.equipoVisitanteId);
-                      const golesLocalAgrupados = p.goleadores ? agruparGoleadores(p.goleadores, p.equipoLocalId) : [];
-                      const golesVisitanteAgrupados = p.goleadores
-                        ? agruparGoleadores(p.goleadores, p.equipoVisitanteId)
-                        : [];
-                      return (
-                        <li key={p.id} className="fixture-partido">
-                          <div className="fixture-partido-row">
-                            <div className="fixture-equipo fixture-equipo-local">
-                              <Escudo src={local?.escudo} />
-                              <span>{local?.nombre ?? "Equipo"}</span>
-                            </div>
-
-                            <div className="fixture-centro">
-                              {p.jugado ? (
-                                <span className="fixture-resultado">
-                                  {p.golesLocal} - {p.golesVisitante}
-                                </span>
-                              ) : (
-                                <>
-                                  <span className="fixture-fecha-hora">{p.fecha}</span>
-                                  <span className="fixture-hora">{p.hora}</span>
-                                </>
-                              )}
-                            </div>
-
-                            <div className="fixture-equipo fixture-equipo-visitante">
-                              <span>{visitante?.nombre ?? "Equipo"}</span>
-                              <Escudo src={visitante?.escudo} />
-                            </div>
-                          </div>
-
-                          <div className="fixture-estado">
-                            {p.jugado ? (
-                              <span className="bo-pill bo-pill-dark">Finalizado</span>
-                            ) : (
-                              <span className="fixture-cierre-pill">{p.cierre}</span>
-                            )}
-                          </div>
-
-                          {p.jugado && (golesLocalAgrupados.length > 0 || golesVisitanteAgrupados.length > 0) && (
-                            <div className="fixture-goleadores">
-                              <div className="fixture-goleadores-col fixture-goleadores-local">
-                                {golesLocalAgrupados.map(([nombreJugador, cantidad]) => (
-                                  <p key={nombreJugador}>
-                                    ⚽ {nombreJugador}
-                                    {cantidad > 1 ? ` ×${cantidad}` : ""}
-                                  </p>
-                                ))}
-                              </div>
-                              <div className="fixture-goleadores-col fixture-goleadores-visitante">
-                                {golesVisitanteAgrupados.map(([nombreJugador, cantidad]) => (
-                                  <p key={nombreJugador}>
-                                    {nombreJugador}
-                                    {cantidad > 1 ? ` ×${cantidad}` : ""} ⚽
-                                  </p>
-                                ))}
-                              </div>
-                            </div>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              ))}
-
-              {fixture.length === 0 && (
-                <p className="bo-empty-note">Todavía no se cargó el fixture de este torneo.</p>
-              )}
-            </div>
-          </section>
+          <FixtureTorneo fixture={fixture} equipos={equipos} />
         )}
 
         {tab === "Tabla de posiciones" && (
-          <section className="bo-card">
-            <div className="bo-card-head">
-              <h2>Tabla de Posiciones</h2>
-            </div>
-            <div className="bo-table-wrap">
-              <table className="bo-table bo-table-posiciones">
-                <thead>
-                  <tr>
-                    <th>Equipo</th>
-                    <th>PJ</th>
-                    <th>GF</th>
-                    <th>GC</th>
-                    <th>DIF</th>
-                    <th>PTS</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {tablaPosiciones.map((eq, index) => (
-                    <tr key={eq.id}>
-                      <td>
-                        <div className="bo-team-cell">
-                          <span className="bo-pos-rank">{index + 1}</span>
-                          <Escudo src={eq.escudo} />
-                          <span>{eq.nombre}</span>
-                        </div>
-                      </td>
-                      <td>{eq.pj}</td>
-                      <td>{eq.gf}</td>
-                      <td>{eq.gc}</td>
-                      <td>{eq.dif > 0 ? `+${eq.dif}` : eq.dif}</td>
-                      <td className="bo-pos-pts">{eq.puntos}</td>
-                    </tr>
-                  ))}
-                  {tablaPosiciones.length === 0 && (
-                    <tr>
-                      <td colSpan={6} className="bo-table-empty">
-                        Todavía no hay equipos cargados en este torneo.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </section>
+          <TablaPosicionesTorneo equipos={equipos} fixture={fixture} />
         )}
       </main>
 
