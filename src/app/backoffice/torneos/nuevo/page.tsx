@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import BackofficeHeader from "@/components/BackofficeHeader";
-import { apiCrearTorneo } from "@/lib/api";
+import { apiCrearTorneo, apiListarDeportes, apiListarPlantillas } from "@/lib/api";
+import type { DeporteResponse, PlantillaResponse } from "@/lib/types/torneos";
 import {
   MAX_LONGITUD_ALIAS,
   MAX_LONGITUD_CIUDAD,
@@ -21,9 +22,12 @@ export default function NuevoTorneoPage() {
   const router = useRouter();
 
   const [nombre, setNombre] = useState("");
-  const [deporte, setDeporte] = useState("Fútbol");
+  const [deportes, setDeportes] = useState<DeporteResponse[]>([]);
+  const [deporteId, setDeporteId] = useState("");
+  const [plantillas, setPlantillas] = useState<PlantillaResponse[]>([]);
+  const [plantillaId, setPlantillaId] = useState("");
+  const [cargandoCatalogo, setCargandoCatalogo] = useState(true);
   const [visibilidad, setVisibilidad] = useState<Visibilidad>("publico");
-  const [puntuacion, setPuntuacion] = useState("Clásica");
   const [cierre, setCierre] = useState("30 min antes del arranque");
   const [premios, setPremios] = useState("Solo al primero");
   const [pozo, setPozo] = useState("");
@@ -34,13 +38,43 @@ export default function NuevoTorneoPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
- // Mapeo simple de nombre a UUID del deporte
-  const DEPORTES_MAP: Record<string, string> = {
-    "Fútbol": "11111111-1111-4111-8111-111111111111",
-    "Pádel": "22222222-2222-4222-8222-222222222222",
-    "Básquet": "33333333-3333-4333-8333-333333333333",
-    "Tenis": "44444444-3333-4333-8333-444444444444",
-  };
+  // Deportes desde el back (los ids cambian por ambiente: nunca hardcodearlos).
+  useEffect(() => {
+    let cancelado = false;
+    apiListarDeportes()
+      .then((lista) => {
+        if (cancelado) return;
+        setDeportes(lista);
+        setDeporteId((actual) => actual || lista[0]?.id || "");
+      })
+      .catch((e: Error) => !cancelado && setError(e.message))
+      .finally(() => !cancelado && setCargandoCatalogo(false));
+    return () => {
+      cancelado = true;
+    };
+  }, []);
+
+  // Plantillas del deporte elegido; por defecto la primera del sistema.
+  useEffect(() => {
+    if (!deporteId) return;
+    let cancelado = false;
+    apiListarPlantillas(deporteId)
+      .then((lista) => {
+        if (cancelado) return;
+        setPlantillas(lista);
+        const porDefecto = lista.find((p) => p.tipo === "sistema") ?? lista[0];
+        setPlantillaId(porDefecto?.id ?? "");
+      })
+      .catch((e: Error) => !cancelado && setError(e.message));
+    return () => {
+      cancelado = true;
+    };
+  }, [deporteId]);
+
+  const plantillasSistema = plantillas.filter((p) => p.tipo === "sistema");
+  const plantillasPropias = plantillas.filter((p) => p.tipo === "personalizada");
+  const etiquetaPlantilla = (p: PlantillaResponse) =>
+    `${p.nombre} (exacto ${p.reglas.resultadoExacto} / ganador ${p.reglas.aciertoGanador})`;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -51,6 +85,11 @@ export default function NuevoTorneoPage() {
 
     if (!nombreLimpio) {
       setError("El nombre del torneo es obligatorio.");
+      return;
+    }
+
+    if (!deporteId) {
+      setError("Elegí un deporte.");
       return;
     }
 
@@ -65,8 +104,8 @@ export default function NuevoTorneoPage() {
       // Llamada a la API real del backend (POST /torneos)
       const res = await apiCrearTorneo({
         nombre: nombreLimpio,
-        deporteId: DEPORTES_MAP[deporte] || "11111111-1111-4111-8111-111111111111",
-        plantillaId: "738d4ffd-09da-4597-a76c-ce39b269275b",
+        deporteId,
+        plantillaId: plantillaId || undefined,
         formato: "liga",
         visibilidad,
         cantidadRondas: 5,
@@ -133,13 +172,22 @@ export default function NuevoTorneoPage() {
               <select
                 id="t-deporte"
                 className="bo-input"
-                value={deporte}
-                onChange={(e) => setDeporte(e.target.value)}
+                value={deporteId}
+                onChange={(e) => {
+                  setPlantillas([]);
+                  setPlantillaId("");
+                  setDeporteId(e.target.value);
+                }}
+                disabled={cargandoCatalogo || deportes.length === 0}
               >
-                <option>Fútbol</option>
-                <option>Básquet</option>
-                <option>Tenis</option>
-                <option>Pádel</option>
+                {deportes.length === 0 && (
+                  <option value="">{cargandoCatalogo ? "Cargando..." : "No hay deportes disponibles"}</option>
+                )}
+                {deportes.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.nombre}
+                  </option>
+                ))}
               </select>
             </div>
 
@@ -205,12 +253,29 @@ export default function NuevoTorneoPage() {
               <select
                 id="t-puntuacion"
                 className="bo-input"
-                value={puntuacion}
-                onChange={(e) => setPuntuacion(e.target.value)}
+                value={plantillaId}
+                onChange={(e) => setPlantillaId(e.target.value)}
+                disabled={plantillas.length === 0}
               >
-                <option>Clásica</option>
-                <option>Exacta (bonus por marcador justo)</option>
-                <option>Por fase (grupos + eliminación)</option>
+                {plantillas.length === 0 && <option value="">Sin plantilla disponible</option>}
+                {plantillasSistema.length > 0 && (
+                  <optgroup label="Del sistema">
+                    {plantillasSistema.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {etiquetaPlantilla(p)}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {plantillasPropias.length > 0 && (
+                  <optgroup label="Mis plantillas">
+                    {plantillasPropias.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {etiquetaPlantilla(p)}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
               </select>
             </div>
 
@@ -296,7 +361,7 @@ export default function NuevoTorneoPage() {
           </div>
 
           <div className="bo-form-actions">
-            <button type="submit" className="btn btn-dark btn-block" disabled={loading}>
+            <button type="submit" className="btn btn-dark btn-block" disabled={loading || cargandoCatalogo || !deporteId}>
               {loading ? "Creando..." : "Crear torneo"}
             </button>
             <Link href="/backoffice" className="btn btn-outline-dark btn-block">

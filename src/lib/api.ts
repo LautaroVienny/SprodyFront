@@ -13,7 +13,8 @@ import {
 import { CrearTorneoPayload, TorneoCreadoResponse, GenerarInvitacionResponse, 
   ResolverInvitacionResponse, ActualizarTorneoPayload, AsignarSupervisorPayload, 
   SupervisorTorneoResponse, RespuestaUnirseTorneo, SolicitudIngresoResponse,
-  ListarTorneosParams, TorneosPageResponse, StandingPageResponse} from "./types/torneos";
+  ListarTorneosParams, TorneosPageResponse, StandingPageResponse,
+  DeporteResponse, PlantillaResponse} from "./types/torneos";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
 
@@ -122,6 +123,25 @@ export async function apiLogout(): Promise<void> {
     method: "POST",
     credentials: "include", 
   });
+}
+
+// ==========================================
+// SERVICIOS DE CATÁLOGO
+// ==========================================
+
+// Deportes activos (público). Los ids son distintos en cada ambiente: no hardcodearlos.
+export async function apiListarDeportes(): Promise<DeporteResponse[]> {
+  const res = await fetch(`${API_URL}/deportes`, { credentials: "include" });
+  if (!res.ok) throw new Error("No se pudieron cargar los deportes");
+  return res.json();
+}
+
+// Plantillas de puntuación visibles para el usuario (solo ADMIN/SADMIN).
+export async function apiListarPlantillas(deporteId?: string): Promise<PlantillaResponse[]> {
+  const query = deporteId ? `?deporteId=${encodeURIComponent(deporteId)}` : "";
+  const res = await fetch(`${API_URL}/plantillas${query}`, { credentials: "include" });
+  if (!res.ok) throw new Error("No se pudieron cargar las plantillas");
+  return res.json();
 }
 
 // ==========================================
