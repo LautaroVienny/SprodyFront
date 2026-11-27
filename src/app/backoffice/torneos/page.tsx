@@ -16,14 +16,15 @@ import {
 import { pillVisibilidad } from "@/lib/estado-torneo";
 
 import {
-  MAX_LONGITUD_ALIAS,
   MAX_LONGITUD_CIUDAD,
-  MAX_LONGITUD_COSTO,
   MAX_LONGITUD_DIRECCION,
   MAX_LONGITUD_NOMBRE_TORNEO,
   MAX_LONGITUD_POZO,
+  errorAliasTransferencia,
+  erroresPorCampo,
   sanitizarTexto,
 } from "@/lib/validaciones";
+import CamposInscripcion, { type TipoInscripcion } from "@/components/CamposInscripcion";
 
 import {
   apiActualizarTorneo,
@@ -88,11 +89,12 @@ function TorneosContenido() {
         estado: "En curso",
         publico: t.visibilidad === "publico",
         jugadores: t.cantidadParticipantes,
-        pozo: "$0",
+        pozo: t.visibilidad === "privado" ? calcularPozo(t.costoInscripcion, t.cantidadParticipantes) : "$0",
         ciudad: t.ciudad || undefined,
         direccion: t.complejo || undefined,
-        costoInscripcion: undefined,
-        aliasTransferencia: undefined,
+        // Tarjeta completa (soloMisTorneos): null = gratis. Se conserva ausente ≠ null.
+        costoInscripcion: t.costoInscripcion,
+        aliasTransferencia: t.aliasTransferencia,
         partidosPendientes: [],
         equipos: [],
       }));
@@ -169,11 +171,14 @@ function TorneosContenido() {
   const [cierre, setCierre] = useState("30 min antes del arranque");
   const [premios, setPremios] = useState("Solo al primero");
   const [pozo, setPozo] = useState("");
-  const [costoInscripcion, setCostoInscripcion] = useState("");
+  const [tipoInscripcion, setTipoInscripcion] = useState<TipoInscripcion>("gratis");
+  const [montoInscripcion, setMontoInscripcion] = useState("");
   const [aliasTransferencia, setAliasTransferencia] = useState("");
+  const [errorMonto, setErrorMonto] = useState("");
+  const [errorAlias, setErrorAlias] = useState("");
   const [ciudad, setCiudad] = useState("");
   const [direccion, setDireccion] = useState("");
-  const [errorEditar, setErrorEditar] = useState("");
+  const [errorEditar, setErrorEditar] = useErrorModal(torneoEditando);
 
   const visibles = useMemo(() => {
     const texto = busqueda.trim().toLowerCase();
@@ -235,8 +240,13 @@ function TorneosContenido() {
         : "Solo al primero"
     );
     setPozo(t.pozo ?? "");
-    setCostoInscripcion(t.costoInscripcion ?? "");
+    // Precarga con los datos reales del back: con costo si costoInscripcion es un número.
+    const tieneCosto = typeof t.costoInscripcion === "number";
+    setTipoInscripcion(tieneCosto ? "costo" : "gratis");
+    setMontoInscripcion(tieneCosto ? String(t.costoInscripcion) : "");
     setAliasTransferencia(t.aliasTransferencia ?? "");
+    setErrorMonto("");
+    setErrorAlias("");
     setCiudad(t.ciudad ?? "");
     setDireccion(t.direccion ?? "");
     setErrorEditar("");
@@ -254,12 +264,21 @@ function TorneosContenido() {
   const ciudadLimpia = sanitizarTexto(ciudad, MAX_LONGITUD_CIUDAD);
   const direccionLimpia = sanitizarTexto(direccion, MAX_LONGITUD_DIRECCION);
   const pozoLimpio = sanitizarTexto(pozo, MAX_LONGITUD_POZO);
-  const costoLimpio = sanitizarTexto(costoInscripcion, MAX_LONGITUD_COSTO);
-  const aliasLimpio = sanitizarTexto(aliasTransferencia, MAX_LONGITUD_ALIAS);
   if (!nombreLimpio) {
     setErrorEditar("El nombre del torneo es obligatorio.");
     return;
   }
+  // Costo y alias van siempre juntos y solo en torneos privados.
+  const conCosto = visibilidad === "privado" && tipoInscripcion === "costo";
+  if (conCosto) {
+    const errMonto = Number(montoInscripcion) > 0 ? "" : "Ingresá el monto de la inscripción (mayor a 0).";
+    const errAlias = errorAliasTransferencia(aliasTransferencia);
+    setErrorMonto(errMonto);
+    setErrorAlias(errAlias);
+    if (errMonto || errAlias) return;
+  }
+  const costoNumero = conCosto ? Number(montoInscripcion) : null;
+  const aliasLimpio = conCosto ? aliasTransferencia.trim() : null;
   let cantidadGanadores: 1 | 2 | 3 = 1;
   if (premios === "Primero y segundo") {
     cantidadGanadores = 2;
@@ -281,6 +300,12 @@ function TorneosContenido() {
         complejo: direccionLimpia || null,
         puestosConPremio: cantidadGanadores,
       };
+      // Inscripción: privado con costo → monto + alias; privado gratis → costo null (el back borra el
+      // alias); público → no se mandan (el back los vacía al cambiar la visibilidad).
+      if (!esPublico) {
+        cambios.costoInscripcion = costoNumero;
+        if (conCosto) cambios.aliasTransferencia = aliasLimpio;
+      }
       // Solo mandamos deporte/plantilla si cambiaron (cambiar la plantilla exige que no haya partidos jugados).
       if (deporteIdEdit && deporteIdEdit !== original?.deporteId) cambios.deporteId = deporteIdEdit;
       if (plantillaIdEdit !== (original?.plantillaId ?? "") || cambios.deporteId) {
@@ -299,14 +324,14 @@ function TorneosContenido() {
         nombre: nombreLimpio,
         deporte,
         publico: esPublico,
-        costoInscripcion: esPublico ? undefined : costoLimpio || undefined,
-        aliasTransferencia: esPublico ? undefined : aliasLimpio || undefined,
+        costoInscripcion: esPublico ? null : costoNumero,
+        aliasTransferencia: esPublico ? null : aliasLimpio,
         ciudad: ciudadLimpia || undefined,
         direccion: direccionLimpia || undefined,
         cantidadGanadores,
         pozo: esPublico
           ? pozoLimpio || "Sin pozo monetario"
-          : calcularPozo(costoLimpio || undefined, torneoEditando.jugadores),
+          : calcularPozo(costoNumero, torneoEditando.jugadores),
       };
       setTorneosList((prev) =>
         prev.map((t) => (t.id === torneoEditando.id ? { ...t, ...datosActualizados } : t))
@@ -314,8 +339,16 @@ function TorneosContenido() {
     }
     toast.exito("Cambios guardados con éxito");
     cerrarEditar();
-  } catch (err: any) {
-    setErrorEditar(err.message || "Error al actualizar el torneo en el servidor.");
+  } catch (err) {
+    // 400 con errores por campo: el de costo/alias va debajo de su input; el resto arriba.
+    const { costoInscripcion: errCosto, aliasTransferencia: errAliasBack, ...otros } = erroresPorCampo(err);
+    if (errCosto) setErrorMonto(errCosto);
+    if (errAliasBack) setErrorAlias(errAliasBack);
+    const restantes = Object.values(otros);
+    if (restantes.length > 0) setErrorEditar(restantes.join(", "));
+    else if (!errCosto && !errAliasBack) {
+      setErrorEditar(mensajeDeError(err, "Error al actualizar el torneo en el servidor."));
+    }
   } finally {
     setGuardando(false);
   }
@@ -664,6 +697,9 @@ function TorneosContenido() {
                       Privado
                     </button>
                   </div>
+                  {(visibilidad === "privado" || typeof torneoEditando.costoInscripcion === "number") && (
+                    <p className="bo-field-hint">Al pasar a público se quitan el costo y el alias.</p>
+                  )}
                 </div>
 
                 <div className="bo-field">
@@ -729,39 +765,27 @@ function TorneosContenido() {
                     </p>
                   </div>
                 ) : (
-                  <>
-                    <div className="bo-field">
-                      <label htmlFor="edit-t-costo">Valor de la inscripción</label>
-                      <input
-                        id="edit-t-costo"
-                        className="bo-input"
-                        type="text"
-                        value={costoInscripcion}
-                        onChange={(e) => setCostoInscripcion(e.target.value.slice(0, MAX_LONGITUD_COSTO))}
-                        maxLength={MAX_LONGITUD_COSTO}
-                        placeholder="Ej: $5.000 o Gratis"
-                      />
-                      <p className="bo-field-hint">
-                        Monto de inscripción (máx. {MAX_LONGITUD_COSTO}).
-                      </p>
-                    </div>
-
-                    <div className="bo-field">
-                      <label htmlFor="edit-t-alias">Alias de transferencia</label>
-                      <input
-                        id="edit-t-alias"
-                        className="bo-input"
-                        type="text"
-                        value={aliasTransferencia}
-                        onChange={(e) => setAliasTransferencia(e.target.value.slice(0, MAX_LONGITUD_ALIAS))}
-                        maxLength={MAX_LONGITUD_ALIAS}
-                        placeholder="Ej: torneo.sprody.mp"
-                      />
-                      <p className="bo-field-hint">
-                        Alias o CVU para pagar (máx. {MAX_LONGITUD_ALIAS}).
-                      </p>
-                    </div>
-                  </>
+                  <CamposInscripcion
+                    idPrefix="edit-t"
+                    tipo={tipoInscripcion}
+                    onTipo={(tipo) => {
+                      setTipoInscripcion(tipo);
+                      setErrorMonto("");
+                      setErrorAlias("");
+                    }}
+                    monto={montoInscripcion}
+                    onMonto={(monto) => {
+                      setMontoInscripcion(monto);
+                      if (errorMonto) setErrorMonto("");
+                    }}
+                    alias={aliasTransferencia}
+                    onAlias={(alias) => {
+                      setAliasTransferencia(alias);
+                      if (errorAlias) setErrorAlias("");
+                    }}
+                    errorMonto={errorMonto}
+                    errorAlias={errorAlias}
+                  />
                 )}
               </div>
 

@@ -8,6 +8,10 @@ export interface CrearTorneoPayload {
   ciudad?: string;
   complejo?: string;
   puestosConPremio?: number;
+  /** Pesos enteros (1..999.999.999). Solo privados; siempre junto con el alias. Sin la clave = gratis. */
+  costoInscripcion?: number | null;
+  /** Alias o CBU/CVU (formato BCRA). Solo privados; siempre junto con el costo. */
+  aliasTransferencia?: string | null;
 }
 
 export interface TorneoCreadoResponse {
@@ -24,6 +28,9 @@ export interface TorneoCreadoResponse {
   fechaLimitePronosticos: string | null;
   criterioDesempate: string;
   puestosConPremio: number;
+  /** null = gratis. */
+  costoInscripcion: number | null;
+  aliasTransferencia: string | null;
 }
 
 export interface GenerarInvitacionResponse {
@@ -49,6 +56,9 @@ export interface ActualizarTorneoPayload {
   fechaLimitePronosticos?: string | null;
   criterioDesempate?: "puntos_diferencia_goles" | "puntos_aciertos_fecha";
   puestosConPremio?: number;
+  /** null = pasar a gratis (el back borra también el alias). */
+  costoInscripcion?: number | null;
+  aliasTransferencia?: string | null;
 }
 
 export interface RespuestaUnirseTorneo {
@@ -118,6 +128,12 @@ export interface TorneoCardResponse {
   puestosConPremio?: number;
   /** Solo en la tarjeta completa. */
   estado?: "activo" | "finalizado";
+  /**
+   * Inscripción. Clave ausente = no se puede ver (sin sesión); null = gratis.
+   * Viene en la tarjeta completa y, con sesión, en la reducida.
+   */
+  costoInscripcion?: number | null;
+  aliasTransferencia?: string | null;
 }
 
 export interface TorneoPaginationMeta {

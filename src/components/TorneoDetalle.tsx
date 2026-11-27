@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { getTorneo, calcularPozo, obtenerLinkInvitacionTorneo, type EstadoTorneo, type Equipo, type Fecha, type Goleador, type PartidoFixture, type PartidoPendiente } from "@/data/torneos";
+import { getTorneoMock, calcularPozo, obtenerLinkInvitacionTorneo, type EstadoTorneo, type Equipo, type Fecha, type Goleador, type PartidoFixture, type PartidoPendiente } from "@/data/torneos";
 import { buscarJugadores, JUGADORES, type Jugador } from "@/data/jugadores";
 import { SUPERVISORES, type Supervisor } from "@/data/supervisores";
 import { CopyIcon, TrashIcon, SearchIcon } from "@/components/BackofficeIcons";
@@ -160,7 +160,8 @@ function Escudo({ src, size = "sm" }: { src?: string; size?: "sm" | "lg" }) {
 }
 
 export default function TorneoDetalle({ id }: { id: string }) {
-  const torneoInicial = getTorneo(id);
+  // Para un id del back (UUID) mandan siempre los datos del back; el mock es solo para ids de prueba.
+  const torneoInicial = getTorneoMock(id);
   const [torneo, setTorneo] = useState<any>(torneoInicial ?? null);
   const [cargandoTorneo, setCargandoTorneo] = useState(!torneoInicial);
 
@@ -188,6 +189,8 @@ export default function TorneoDetalle({ id }: { id: string }) {
             pozo: "$0",
             publico: encontrado.visibilidad === "publico",
             visibilidad: encontrado.visibilidad,
+            costoInscripcion: encontrado.costoInscripcion,
+            aliasTransferencia: encontrado.aliasTransferencia,
             partidosPendientes: [],
             equipos: [],
             fixture: [],

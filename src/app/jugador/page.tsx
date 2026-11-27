@@ -189,6 +189,9 @@ export default function MisTorneosPage() {
                   pozo: "$0",
                   ciudad: t.ciudad || undefined,
                   direccion: t.complejo || undefined,
+                  // Se conserva ausente (no visible) ≠ null (gratis).
+                  costoInscripcion: t.costoInscripcion,
+                  aliasTransferencia: t.aliasTransferencia,
                   partidosPendientes: [],
                   equipos: [],
                 };

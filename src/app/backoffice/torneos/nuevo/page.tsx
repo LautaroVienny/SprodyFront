@@ -4,27 +4,21 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import BackofficeHeader from "@/components/BackofficeHeader";
-import { MensajeError } from "@/components/feedback/FeedbackProvider";
+import CamposInscripcion, { type TipoInscripcion } from "@/components/CamposInscripcion";
+import { MensajeError, mensajeDeError } from "@/components/feedback/FeedbackProvider";
 import { apiCrearTorneo, apiListarDeportes, apiListarPlantillas } from "@/lib/api";
 import type { DeporteResponse, PlantillaResponse } from "@/lib/types/torneos";
 import {
-  MAX_LONGITUD_ALIAS,
   MAX_LONGITUD_CIUDAD,
   MAX_LONGITUD_DIRECCION,
   MAX_LONGITUD_NOMBRE_TORNEO,
   MAX_LONGITUD_POZO,
+  errorAliasTransferencia,
+  erroresPorCampo,
   sanitizarTexto,
 } from "@/lib/validaciones";
 
 type Visibilidad = "publico" | "privado";
-type TipoInscripcion = "gratis" | "costo";
-
-// Monto de inscripción: solo dígitos (pesos enteros), hasta 999.999.999.
-const MAX_DIGITOS_MONTO = 9;
-
-function soloDigitos(valor: string): string {
-  return valor.replace(/[^0-9]/g, "").replace(/^0+/, "").slice(0, MAX_DIGITOS_MONTO);
-}
 
 export default function NuevoTorneoPage() {
   const router = useRouter();
@@ -43,6 +37,7 @@ export default function NuevoTorneoPage() {
   const [montoInscripcion, setMontoInscripcion] = useState("");
   const [errorMonto, setErrorMonto] = useState("");
   const [aliasTransferencia, setAliasTransferencia] = useState("");
+  const [errorAlias, setErrorAlias] = useState("");
   const [ciudad, setCiudad] = useState("");
   const [direccion, setDireccion] = useState("");
   const [error, setError] = useState("");
@@ -103,9 +98,14 @@ export default function NuevoTorneoPage() {
       return;
     }
 
-    if (visibilidad === "privado" && tipoInscripcion === "costo" && !(Number(montoInscripcion) > 0)) {
-      setErrorMonto("Ingresá el monto de la inscripción (mayor a 0).");
-      return;
+    // Costo y alias van siempre juntos y solo en torneos privados.
+    const conCosto = visibilidad === "privado" && tipoInscripcion === "costo";
+    if (conCosto) {
+      const errMonto = Number(montoInscripcion) > 0 ? "" : "Ingresá el monto de la inscripción (mayor a 0).";
+      const errAlias = errorAliasTransferencia(aliasTransferencia);
+      setErrorMonto(errMonto);
+      setErrorAlias(errAlias);
+      if (errMonto || errAlias) return;
     }
 
     let cantidadGanadores = 1;
@@ -127,6 +127,11 @@ export default function NuevoTorneoPage() {
         ciudad: ciudadLimpia || undefined,
         complejo: direccionLimpia || undefined,
         puestosConPremio: cantidadGanadores,
+        // Gratis o público: no se mandan las claves (el back guarda null).
+        ...(conCosto && {
+          costoInscripcion: Number(montoInscripcion),
+          aliasTransferencia: aliasTransferencia.trim(),
+        }),
       });
 
       if (res?.id) {
@@ -138,8 +143,14 @@ export default function NuevoTorneoPage() {
       }
 
       router.push("/backoffice/torneos?creado=1");
-    } catch (err: any) {
-      setError(err.message || "Error al crear el torneo en el servidor.");
+    } catch (err) {
+      // 400 con errores por campo: el de costo/alias va debajo de su input; el resto arriba.
+      const { costoInscripcion: errCosto, aliasTransferencia: errAliasBack, ...otros } = erroresPorCampo(err);
+      if (errCosto) setErrorMonto(errCosto);
+      if (errAliasBack) setErrorAlias(errAliasBack);
+      const restantes = Object.values(otros);
+      if (restantes.length > 0) setError(restantes.join(", "));
+      else if (!errCosto && !errAliasBack) setError(mensajeDeError(err, "Error al crear el torneo en el servidor."));
     } finally {
       setLoading(false);
     }
@@ -335,82 +346,27 @@ export default function NuevoTorneoPage() {
                 </p>
               </div>
             ) : (
-              <>
-                <div className="bo-field">
-                  <label id="t-inscripcion-label">Inscripción</label>
-                  <div className="bo-segmented" role="group" aria-labelledby="t-inscripcion-label">
-                    <button
-                      type="button"
-                      aria-pressed={tipoInscripcion === "gratis"}
-                      onClick={() => {
-                        setTipoInscripcion("gratis");
-                        setErrorMonto("");
-                      }}
-                    >
-                      Gratis
-                    </button>
-                    <button
-                      type="button"
-                      aria-pressed={tipoInscripcion === "costo"}
-                      onClick={() => setTipoInscripcion("costo")}
-                    >
-                      Con costo
-                    </button>
-                  </div>
-                  <p className="bo-field-hint">
-                    {tipoInscripcion === "gratis"
-                      ? "Los jugadores se suman sin pagar."
-                      : "Cada jugador abona el monto antes de participar."}
-                  </p>
-                </div>
-
-                {tipoInscripcion === "costo" && (
-                  <>
-                <div className="bo-field">
-                  <label htmlFor="t-costo">Valor de la inscripción ($)</label>
-                  <input
-                    id="t-costo"
-                    className="bo-input"
-                    type="text"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    autoComplete="off"
-                    value={montoInscripcion}
-                    onChange={(e) => {
-                      // Solo dígitos: se descartan puntos, comas, signos y letras.
-                      setMontoInscripcion(soloDigitos(e.target.value));
-                      if (errorMonto) setErrorMonto("");
-                    }}
-                    placeholder="Ej: 5000"
-                    aria-invalid={Boolean(errorMonto)}
-                    aria-describedby="t-costo-ayuda"
-                  />
-                  {errorMonto && <p className="bo-field-error">{errorMonto}</p>}
-                  <p className="bo-field-hint" id="t-costo-ayuda">
-                    {Number(montoInscripcion) > 0
-                      ? `Cada jugador abona $${Number(montoInscripcion).toLocaleString("es-AR")}.`
-                      : "Monto en pesos, solo números y sin puntos."}
-                  </p>
-                </div>
-
-                <div className="bo-field">
-                  <label htmlFor="t-alias">Alias de transferencia</label>
-                  <input
-                    id="t-alias"
-                    className="bo-input"
-                    type="text"
-                    value={aliasTransferencia}
-                    onChange={(e) => setAliasTransferencia(e.target.value.slice(0, MAX_LONGITUD_ALIAS))}
-                    maxLength={MAX_LONGITUD_ALIAS}
-                    placeholder="Ej: torneo.sprody.mp"
-                  />
-                  <p className="bo-field-hint">
-                    Alias bancario o CVU donde los jugadores deben transferir el dinero (máx. {MAX_LONGITUD_ALIAS}).
-                  </p>
-                </div>
-                  </>
-                )}
-              </>
+              <CamposInscripcion
+                idPrefix="t"
+                tipo={tipoInscripcion}
+                onTipo={(tipo) => {
+                  setTipoInscripcion(tipo);
+                  setErrorMonto("");
+                  setErrorAlias("");
+                }}
+                monto={montoInscripcion}
+                onMonto={(monto) => {
+                  setMontoInscripcion(monto);
+                  if (errorMonto) setErrorMonto("");
+                }}
+                alias={aliasTransferencia}
+                onAlias={(alias) => {
+                  setAliasTransferencia(alias);
+                  if (errorAlias) setErrorAlias("");
+                }}
+                errorMonto={errorMonto}
+                errorAlias={errorAlias}
+              />
             )}
           </div>
 

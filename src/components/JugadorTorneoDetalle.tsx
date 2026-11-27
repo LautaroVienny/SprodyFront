@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
-import { getTorneo, type PartidoFixture, type Torneo, type Equipo, type Fecha } from "@/data/torneos";
+import { getTorneoMock, type PartidoFixture, type Torneo, type Equipo, type Fecha } from "@/data/torneos";
 import {
   estaInscripto,
   evaluarPronostico,
@@ -30,7 +30,12 @@ import {
   apiGuardarPronostico 
 } from "@/lib/api";
 import type { StandingItem } from "@/lib/types/torneos";
-import { sanitizarMarcador, sanitizarTexto, MAX_LONGITUD_BUSQUEDA } from "@/lib/validaciones";
+import {
+  sanitizarMarcador,
+  sanitizarTexto,
+  formatearCostoInscripcion,
+  MAX_LONGITUD_BUSQUEDA,
+} from "@/lib/validaciones";
 import { mensajeDeError, useToast } from "@/components/feedback/FeedbackProvider";
 
 const TABS = ["Fixture", "Predicciones", "Tabla de posiciones", "Ranking de predicciones", "Equipos"] as const;
@@ -84,10 +89,10 @@ function EnlaceCompleto({
 export default function JugadorTorneoDetalle({ id }: { id: string }) {
   const acceso = useAccesoJugador();
   const [torneoDinamico, setTorneoDinamico] = useState<Torneo | null>(null);
-  const [cargandoTorneo, setCargandoTorneo] = useState(!getTorneo(id));
-
-  const torneoMock = getTorneo(id);
-  const torneo = torneoMock || torneoDinamico;
+  // Para un id del back (UUID) mandan siempre los datos del back; el mock es solo para ids de prueba.
+  const torneoMock = getTorneoMock(id);
+  const [cargandoTorneo, setCargandoTorneo] = useState(!torneoMock);
+  const torneo = torneoMock ?? torneoDinamico;
 
   const router = useRouter();
   const pathname = usePathname();
@@ -119,6 +124,9 @@ export default function JugadorTorneoDetalle({ id }: { id: string }) {
               pozo: "$0",
               ciudad: encontrado.ciudad || undefined,
               direccion: encontrado.complejo || undefined,
+              // Se conserva ausente (no visible) ≠ null (gratis).
+              costoInscripcion: encontrado.costoInscripcion,
+              aliasTransferencia: encontrado.aliasTransferencia,
               partidosPendientes: [],
               equipos: [],
             });
@@ -368,7 +376,15 @@ export default function JugadorTorneoDetalle({ id }: { id: string }) {
   const equipos = (torneo.equipos && torneo.equipos.length > 0) ? torneo.equipos : equiposApi;
   const premiados = torneo.cantidadGanadores ?? 1;
 
-  
+  async function copiarAlias(alias: string) {
+    try {
+      await navigator.clipboard.writeText(alias);
+      toast.exito("Alias copiado");
+    } catch {
+      toast.error("No se pudo copiar el alias");
+    }
+  }
+
 async function inscribirme() {
   if (!torneo) return; 
   setInscribiendo(true);
@@ -473,20 +489,31 @@ async function inscribirme() {
           <section className="bo-card jg-aviso-inscripcion" style={{ marginBottom: "1.25rem" }}>
             <div>
               <p>Todavía no estás inscripto en este torneo. Solicitá tu ingreso para poder participar y cargar pronósticos.</p>
-              {!torneo.publico && (torneo.costoInscripcion || torneo.aliasTransferencia) && (
+              {/* Clave ausente (sin sesión) = nada; null = gratis; número = monto + alias. */}
+              {!torneo.publico && torneo.costoInscripcion === null && (
                 <p style={{ margin: ".35rem 0 0", fontSize: ".85rem", fontWeight: 500, color: "var(--suave-claro)" }}>
-                  {torneo.costoInscripcion && (
-                    <>
-                      Inscripción: <strong style={{ color: "var(--carbon)" }}>{torneo.costoInscripcion}</strong>
-                    </>
-                  )}
-                  {torneo.costoInscripcion && torneo.aliasTransferencia && " · "}
+                  Inscripción gratis
+                </p>
+              )}
+              {!torneo.publico && typeof torneo.costoInscripcion === "number" && (
+                <p style={{ margin: ".35rem 0 0", fontSize: ".85rem", fontWeight: 500, color: "var(--suave-claro)" }}>
+                  Inscripción:{" "}
+                  <strong style={{ color: "var(--carbon)" }}>
+                    {formatearCostoInscripcion(torneo.costoInscripcion)}
+                  </strong>
                   {torneo.aliasTransferencia && (
                     <>
-                      Alias para transferir:{" "}
+                      {" · "}Alias para transferir:{" "}
                       <strong style={{ fontFamily: "monospace", color: "var(--carbon)" }}>
                         {torneo.aliasTransferencia}
-                      </strong>
+                      </strong>{" "}
+                      <button
+                        type="button"
+                        className="btn btn-outline-dark btn-sm"
+                        onClick={() => copiarAlias(torneo.aliasTransferencia ?? "")}
+                      >
+                        Copiar alias
+                      </button>
                     </>
                   )}
                 </p>

@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import type { EstadoTorneo, Torneo } from "@/data/torneos";
 import { esFavorito, nombreEquipo, proximoPartido, toggleFavorito } from "@/data/jugador";
 import { pillVisibilidad } from "@/lib/estado-torneo";
+import { formatearCostoInscripcion } from "@/lib/validaciones";
 
 function pillClase(estado: EstadoTorneo) {
   if (estado === "En curso") return "bo-pill bo-pill-lima";
@@ -147,15 +148,21 @@ export default function TorneoCard({
         </div>
       </div>
 
-      {!ocultarPago && !torneo.publico && (torneo.costoInscripcion || torneo.aliasTransferencia || torneo.direccion) && (
+      {/* Clave ausente (sin sesión) = no se muestra nada; null = gratis. */}
+      {!ocultarPago && !torneo.publico && (torneo.costoInscripcion !== undefined || torneo.direccion) && (
         <div className="jg-card-pago">
-          {torneo.costoInscripcion && (
+          {torneo.costoInscripcion === null && (
             <div className="jg-card-pago-item">
-              <span className="jg-card-pago-label">Inscripción:</span>
-              <strong>{torneo.costoInscripcion}</strong>
+              <span className="jg-card-pago-label">Inscripción gratis</span>
             </div>
           )}
-          {torneo.aliasTransferencia && (
+          {typeof torneo.costoInscripcion === "number" && (
+            <div className="jg-card-pago-item">
+              <span className="jg-card-pago-label">Inscripción:</span>
+              <strong>{formatearCostoInscripcion(torneo.costoInscripcion)}</strong>
+            </div>
+          )}
+          {typeof torneo.costoInscripcion === "number" && torneo.aliasTransferencia && (
             <div className="jg-card-pago-item">
               <span className="jg-card-pago-label">Alias:</span>
               <span className="jg-card-alias">{torneo.aliasTransferencia}</span>
