@@ -28,6 +28,7 @@ import {
 } from "@/lib/api";
 import type { StandingItem, ParticipanteItem } from "@/lib/types/torneos";
 import { sanitizarMarcador } from "@/lib/validaciones";
+import { mensajeDeError, MensajeError, useErrorModal, useToast } from "@/components/feedback/FeedbackProvider";
 
 const DIAS_SEMANA = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
 
@@ -336,17 +337,10 @@ export default function TorneoDetalle({ id }: { id: string }) {
 
   // Modal + toast para eliminar participante
   const [participanteAEliminar, setParticipanteAEliminar] = useState<ParticipanteItem | null>(null);
+  const [errorBajaParticipante, setErrorBajaParticipante] = useErrorModal(participanteAEliminar);
   const [eliminandoParticipante, setEliminandoParticipante] = useState(false);
-  const [toastMensaje, setToastMensaje] = useState("");
+  const toast = useToast();
 
-  // Temporizador para que el toast siempre desaparezca automáticamente a los 3.5 segundos
-  useEffect(() => {
-    if (!toastMensaje) return;
-    const timer = setTimeout(() => {
-      setToastMensaje("");
-    }, 3500);
-    return () => clearTimeout(timer);
-  }, [toastMensaje]);
 
   const cargarParticipantes = () => {
     if (!torneo?.id) return;
@@ -381,11 +375,11 @@ export default function TorneoDetalle({ id }: { id: string }) {
     setEliminandoParticipante(true);
     try {
       await apiEliminarParticipante(torneo.id, participanteAEliminar.usuario.id);
-      setToastMensaje(`Participante "${participanteAEliminar.usuario.nombre}" dado de baja`);
+      toast.exito(`Participante "${participanteAEliminar.usuario.nombre}" dado de baja`);
       setParticipanteAEliminar(null);
       cargarParticipantes();
     } catch (err: any) {
-      alert(err.message || "Error al dar de baja al participante");
+      setErrorBajaParticipante(mensajeDeError(err, "Error al dar de baja al participante"));
     } finally {
       setEliminandoParticipante(false);
     }
@@ -471,6 +465,7 @@ export default function TorneoDetalle({ id }: { id: string }) {
   const [modalAsignarSupervisor, setModalAsignarSupervisor] = useState(false);
   const [supervisorSeleccionadoId, setSupervisorSeleccionadoId] = useState("");
   const [supervisorADesasignar, setSupervisorADesasignar] = useState<Supervisor | null>(null);
+  const [errorDesasignar, setErrorDesasignar] = useErrorModal(supervisorADesasignar);
   const [errorSupervisor, setErrorSupervisor] = useState<string | null>(null);
   // Carga los supervisores reales si el torneo tiene UUID
   useEffect(() => {
@@ -532,7 +527,7 @@ export default function TorneoDetalle({ id }: { id: string }) {
           : s
       )
     );
-    setToastMensaje("Supervisor asignado con éxito");
+    toast.exito("Supervisor asignado con éxito");
     setModalAsignarSupervisor(false);
   }
 
@@ -551,7 +546,7 @@ export default function TorneoDetalle({ id }: { id: string }) {
       try {
         await apiQuitarSupervisor(torneo.id, supervisorADesasignar.id);
       } catch (err: any) {
-        alert(err.message || "Error al quitar supervisor");
+        setErrorDesasignar(mensajeDeError(err, "Error al quitar supervisor"));
         return;
       }
     }
@@ -563,7 +558,7 @@ export default function TorneoDetalle({ id }: { id: string }) {
           : item
       )
     );
-    setToastMensaje(`Se quitó a ${supervisorADesasignar.nombre} del torneo`);
+    toast.exito(`Se quitó a ${supervisorADesasignar.nombre} del torneo`);
     setSupervisorADesasignar(null);
   }
 
@@ -599,8 +594,10 @@ export default function TorneoDetalle({ id }: { id: string }) {
 
   // Modal de "Nuevo equipo" / "Editar equipo" (comparten el mismo formulario).
   const [modoFormulario, setModoFormulario] = useState<"nuevo" | "editar" | null>(null);
+  const [errorFormularioEquipo, setErrorFormularioEquipo] = useErrorModal(modoFormulario);
   const [equipoEditandoId, setEquipoEditandoId] = useState<string | null>(null);
   const [equipoAEliminar, setEquipoAEliminar] = useState<Equipo | null>(null);
+  const [errorEliminarEquipo, setErrorEliminarEquipo] = useErrorModal(equipoAEliminar);
 
   const [nombreEquipo, setNombreEquipo] = useState("");
   const [escudoPreview, setEscudoPreview] = useState<string | undefined>(undefined);
@@ -698,14 +695,13 @@ export default function TorneoDetalle({ id }: { id: string }) {
       )
     );
     if (tienePartidos) {
-      alert("No se puede eliminar el equipo porque ya tiene partidos asignados en el fixture.");
-      setEquipoAEliminar(null);
+      setErrorEliminarEquipo("No se puede eliminar el equipo porque ya tiene partidos asignados en el fixture.");
       return;
     }
 
     setEquipos((prev) => prev.filter((eq) => eq.id !== equipoAEliminar.id));
     // TODO: conectar con el backend real cuando esté disponible DELETE /torneos/:id/equipos/:equipoId
-    setToastMensaje(`Equipo "${equipoAEliminar.nombre}" eliminado`);
+    toast.exito(`Equipo "${equipoAEliminar.nombre}" eliminado`);
     setEquipoAEliminar(null);
   }
 
@@ -756,16 +752,16 @@ export default function TorneoDetalle({ id }: { id: string }) {
             : eq
         )
       );
-      setToastMensaje("Equipo modificado con éxito");
+      toast.exito("Equipo modificado con éxito");
       cerrarFormularioEquipo();
     } else {
       try {
         await apiCrearEquipo(id, { nombre: nombreEquipo.trim() });
-        setToastMensaje("Equipo creado con éxito");
+        toast.exito("Equipo creado con éxito");
         cerrarFormularioEquipo();
         cargarEquipos();
       } catch (err: any) {
-        alert(err.message || "Error al crear el equipo");
+        setErrorFormularioEquipo(mensajeDeError(err, "Error al crear el equipo"));
       }
     }
   }
@@ -824,7 +820,7 @@ export default function TorneoDetalle({ id }: { id: string }) {
       fecha: new Date(plDatetime).toISOString(),
     })
       .then(() => {
-        setToastMensaje("Partido creado con éxito");
+        toast.exito("Partido creado con éxito");
         cerrarNuevoPartido();
         cargarPartidosFixture(fechaNumero);
       })
@@ -881,7 +877,7 @@ export default function TorneoDetalle({ id }: { id: string }) {
           marcadorVisitante: nVisitante,
         });
       } catch (err: any) {
-        alert(err.message || "Error al guardar el resultado en el servidor");
+        toast.error(mensajeDeError(err, "Error al guardar el resultado en el servidor"));
         return;
       }
     }
@@ -900,7 +896,7 @@ export default function TorneoDetalle({ id }: { id: string }) {
       }
       return nueva;
     });
-    setToastMensaje("Resultado guardado y ranking actualizado con éxito");
+    toast.exito("Resultado guardado y ranking actualizado con éxito");
     setBorradores((prev) => {
       const copia = { ...prev };
       delete copia[p.id];
@@ -976,7 +972,7 @@ export default function TorneoDetalle({ id }: { id: string }) {
                       if (navigator?.clipboard?.writeText) {
                         navigator.clipboard.writeText(link).catch(() => {});
                       }
-                      setToastMensaje("¡Link del torneo copiado al portapapeles!");
+                      toast.exito("¡Link del torneo copiado al portapapeles!");
                     }}
                   >
                     <CopyIcon />
@@ -1465,7 +1461,7 @@ export default function TorneoDetalle({ id }: { id: string }) {
                                   <p className="resultado-goleadores-conteo">
                                     {b.golesAsignadosLocal.length} / {nLocal} goles asignados
                                     {b.golesAsignadosLocal.length < nLocal && (
-                                      <span style={{ color: "#c83b31", marginLeft: ".4rem", fontWeight: 700 }}>
+                                      <span style={{ color: "var(--error)", marginLeft: ".4rem", fontWeight: 700 }}>
                                         (Faltan {nLocal - b.golesAsignadosLocal.length})
                                       </span>
                                     )}
@@ -1527,7 +1523,7 @@ export default function TorneoDetalle({ id }: { id: string }) {
                                   <p className="resultado-goleadores-conteo">
                                     {b.golesAsignadosVisitante.length} / {nVisitante} goles asignados
                                     {b.golesAsignadosVisitante.length < nVisitante && (
-                                      <span style={{ color: "#c83b31", marginLeft: ".4rem", fontWeight: 700 }}>
+                                      <span style={{ color: "var(--error)", marginLeft: ".4rem", fontWeight: 700 }}>
                                         (Faltan {nVisitante - b.golesAsignadosVisitante.length})
                                       </span>
                                     )}
@@ -1558,10 +1554,10 @@ export default function TorneoDetalle({ id }: { id: string }) {
         torneoId={torneo.id}
         onAceptar={(ins) => {
           cargarParticipantes();
-          setToastMensaje(`Inscripción de ${ins.nombre} aceptada`);
+          toast.exito(`Inscripción de ${ins.nombre} aceptada`);
         }}
         onRechazar={(ins) => {
-          setToastMensaje(`Inscripción de ${ins.nombre} rechazada`);
+          toast.exito(`Inscripción de ${ins.nombre} rechazada`);
         }}
       />
     )}
@@ -2066,6 +2062,7 @@ export default function TorneoDetalle({ id }: { id: string }) {
                 </div>
               </div>
 
+              <MensajeError mensaje={errorFormularioEquipo} />
               <button type="submit" className="btn btn-dark btn-block" style={{ marginTop: ".5rem" }}>
                 {modoFormulario === "editar" ? "Guardar cambios" : "Crear equipo"}
               </button>
@@ -2155,7 +2152,8 @@ export default function TorneoDetalle({ id }: { id: string }) {
                 />
               </div>
 
-              {plError && <p className="bo-form-error">{plError}</p>}
+              <MensajeError mensaje={plError} />
+
 
               <div className="modal-form-actions">
                 <button type="button" className="btn btn-outline-dark" onClick={cerrarNuevoPartido}>
@@ -2277,6 +2275,7 @@ export default function TorneoDetalle({ id }: { id: string }) {
               ¿Estás seguro de que querés eliminar el equipo <strong>{equipoAEliminar.nombre}</strong> de este
               torneo? Esta acción no se puede deshacer.
             </p>
+            <MensajeError mensaje={errorEliminarEquipo} />
             <div className="modal-form-actions">
               <button
                 type="button"
@@ -2325,6 +2324,7 @@ export default function TorneoDetalle({ id }: { id: string }) {
               </strong>{" "}
               ({participanteAEliminar.usuario.email}) del torneo.
             </p>
+            <MensajeError mensaje={errorBajaParticipante} />
             <div className="modal-form-actions">
               <button
                 type="button"
@@ -2372,6 +2372,7 @@ export default function TorneoDetalle({ id }: { id: string }) {
               ¿Seguro que querés quitar a <strong>{supervisorADesasignar.nombre}</strong> como
               supervisor de este torneo?
             </p>
+            <MensajeError mensaje={errorDesasignar} />
             <div className="modal-form-actions">
               <button
                 type="button"
@@ -2393,12 +2394,6 @@ export default function TorneoDetalle({ id }: { id: string }) {
       )}
 
       {/* Toast de confirmación */}
-      {toastMensaje && (
-        <div className="bo-toast" role="status" aria-live="polite">
-          <span className="bo-toast-icon">✓</span>
-          {toastMensaje}
-        </div>
-      )}
     </>
   );
 }

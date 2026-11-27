@@ -23,6 +23,7 @@ import {
   puntosDe,
   torneosInscriptos,
 } from "@/data/jugador"; 
+import { MensajeError, useToast } from "@/components/feedback/FeedbackProvider";
 
 export default function MiPerfilPage() {
   const acceso = useAccesoJugador();
@@ -36,7 +37,7 @@ export default function MiPerfilPage() {
   // Estados de Modales y Formularios
   const [modalEditarAbierto, setModalEditarAbierto] = useState(false);
   const [modalPasswordAbierto, setModalPasswordAbierto] = useState(false);
-  const [toastMensaje, setToastMensaje] = useState("");
+  const toast = useToast();
   const [errorModal, setErrorModal] = useState("");
   const [guardando, setGuardando] = useState(false);
 
@@ -96,11 +97,6 @@ export default function MiPerfilPage() {
   }, [paisId, provinciaId]);
 
   // Toast temporizador
-  useEffect(() => {
-    if (!toastMensaje) return;
-    const timer = setTimeout(() => setToastMensaje(""), 3000);
-    return () => clearTimeout(timer);
-  }, [toastMensaje]);
 
   async function handleGuardarPerfil(e: React.FormEvent) {
     e.preventDefault();
@@ -128,7 +124,7 @@ export default function MiPerfilPage() {
           ? { paisId: Number(paisId), provinciaId: Number(provinciaId), ciudadId: Number(ciudadId) }
           : {}),
       });
-      setToastMensaje("Perfil actualizado con éxito");
+      toast.exito("Perfil actualizado con éxito");
       setModalEditarAbierto(false);
       cargarPerfil();
     } catch (err: any) {
@@ -175,7 +171,7 @@ export default function MiPerfilPage() {
         contrasenaActual: passActual,
         contrasenaNueva: passNueva,
       });
-      setToastMensaje("Contraseña modificada correctamente");
+      toast.exito("Contraseña modificada correctamente");
       setModalPasswordAbierto(false);
       setPassActual("");
       setPassNueva("");
@@ -345,11 +341,7 @@ export default function MiPerfilPage() {
 
             <h3>Editar perfil</h3>
 
-            {errorModal && (
-              <div className="login-error" role="alert" style={{ marginBottom: "1rem" }}>
-                {errorModal}
-              </div>
-            )}
+            <MensajeError mensaje={errorModal} />
 
             <form onSubmit={handleGuardarPerfil}>
               <div className="bo-field" style={{ marginBottom: "1rem" }}>
@@ -477,11 +469,7 @@ export default function MiPerfilPage() {
 
             <h3>Cambiar contraseña</h3>
 
-            {errorModal && (
-              <div className="login-error" role="alert" style={{ marginBottom: "1rem" }}>
-                {errorModal}
-              </div>
-            )}
+            <MensajeError mensaje={errorModal} />
 
             <form onSubmit={handleCambiarPassword}>
               <div className="bo-field" style={{ marginBottom: "1rem" }}>
@@ -634,11 +622,6 @@ export default function MiPerfilPage() {
       )}
 
       {/* Toast flotante */}
-      {toastMensaje && (
-        <div className="bo-toast" role="status">
-          {toastMensaje}
-        </div>
-      )}
     </div>
   );
 }

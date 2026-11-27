@@ -31,6 +31,7 @@ import {
 } from "@/lib/api";
 import type { StandingItem } from "@/lib/types/torneos";
 import { sanitizarMarcador } from "@/lib/validaciones";
+import { mensajeDeError, useToast } from "@/components/feedback/FeedbackProvider";
 
 const TABS = ["Fixture", "Predicciones", "Tabla de posiciones", "Ranking de predicciones", "Equipos"] as const;
 type TabId = (typeof TABS)[number];
@@ -145,7 +146,7 @@ export default function JugadorTorneoDetalle({ id }: { id: string }) {
 
   const [inscribiendo, setInscribiendo] = useState(false);
   const [mensajeInscripcion, setMensajeInscripcion] = useState<string | null>(null);
-  const [toastMensaje, setToastMensaje] = useState("");
+  const toast = useToast();
 
   // Pronósticos ya confirmados (partidoId -> Pronostico)
   const [pronosticos, setPronosticos] = useState<Record<string, Pronostico>>(() => getPronosticos());
@@ -377,23 +378,23 @@ async function inscribirme() {
       const res = await apiUnirseTorneo(torneo.id);
       if (res.resultado === "ingresado") {
         setInscripto(true);
-        setToastMensaje("¡Te uniste al torneo exitosamente!");
+        toast.exito("¡Te uniste al torneo exitosamente!");
       } else {
+        // Estado que queda a la vista (no es un aviso pasajero): sin toast duplicado.
         setMensajeInscripcion("Solicitud enviada. Quedó pendiente de aprobación por el organizador.");
-        setToastMensaje("Solicitud de ingreso enviada");
       }
     } else {
       // Fallback para torneos mock
       setInscripto(true);
-      setToastMensaje("¡Te inscribiste al torneo!");
+      toast.exito("¡Te inscribiste al torneo!");
     }
   } catch (err: any) {
       if (err.message && err.message.toLowerCase().includes("ya sos participante")) {
         setInscripto(true);
         inscribirEnTorneo(torneo.id); 
-        setToastMensaje("¡Ya sos participante de este torneo!");
+        toast.exito("¡Ya sos participante de este torneo!");
       } else {
-        setMensajeInscripcion(err.message || "No se pudo completar la inscripción");
+        toast.error(mensajeDeError(err, "No se pudo completar la inscripción"));
       }
     } finally {
     setInscribiendo(false);
@@ -439,7 +440,7 @@ async function inscribirme() {
           marcadorVisitante: nVisitante,
         });
       } catch (err: any) {
-        alert(err.message || "Error al guardar el pronóstico");
+        toast.error(mensajeDeError(err, "Error al guardar el pronóstico"));
         return;
       }
     } else {
@@ -448,7 +449,7 @@ async function inscribirme() {
 
     setPronosticos((prev) => ({ ...prev, [p.id]: valor }));
     setEditando((prev) => prev.filter((x) => x !== p.id));
-    setToastMensaje("Pronóstico guardado exitosamente");
+    toast.exito("Pronóstico guardado exitosamente");
   }
 
   function activarEdicion(p: PartidoFixture) {
@@ -491,7 +492,7 @@ async function inscribirme() {
               )}
             </div>
             {mensajeInscripcion && (
-              <p style={{ color: "var(--lima-oscuro)", fontSize: ".88rem", fontWeight: 600, marginTop: ".5rem" }}>
+              <p className="bo-info-note" role="status">
                 {mensajeInscripcion}
               </p>
             )}
@@ -672,7 +673,7 @@ async function inscribirme() {
                                           <span
                                             style={{
                                               fontWeight: 700,
-                                              color: pts > 0 ? "#1f8a3b" : "#c83b31",
+                                              color: pts > 0 ? "var(--exito)" : "var(--error)",
                                             }}
                                           >
                                             {texto} (+{pts} pts)

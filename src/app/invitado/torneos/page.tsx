@@ -124,7 +124,7 @@ export default function InvitadoTorneosPage() {
           </section>
         ) : error ? (
           <section className="bo-card">
-            <p className="bo-empty-note" style={{ padding: "1rem 0", color: "#c83b31" }}>
+            <p className="bo-empty-note bo-load-error" role="alert" style={{ padding: "1rem 0" }}>
               {error}
             </p>
           </section>

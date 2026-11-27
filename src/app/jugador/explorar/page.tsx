@@ -10,6 +10,7 @@ import type { Torneo } from "@/data/torneos";
 import { useAccesoJugador } from "@/lib/jugador-auth";
 import { apiListarTorneos, apiUnirseTorneo } from "@/lib/api";
 import type { TorneoCardResponse } from "@/lib/types/torneos";
+import { MensajeError, mensajeDeError, useErrorModal, useToast } from "@/components/feedback/FeedbackProvider";
 
 export default function ExplorarTorneosPage() {
   const router = useRouter();
@@ -23,7 +24,7 @@ export default function ExplorarTorneosPage() {
   const [paginaActual, setPaginaActual] = useState(1);
   const TORNEOS_POR_PAGINA = 12;
   const [torneoAbierto, setTorneoAbierto] = useState<Torneo | null>(null);
-  const [toastMensaje, setToastMensaje] = useState<string | null>(null);
+  const toast = useToast();
 
   useEffect(() => {
     async function cargar() {
@@ -77,15 +78,16 @@ export default function ExplorarTorneosPage() {
     return visibles.slice(inicio, inicio + TORNEOS_POR_PAGINA);
   }, [visibles, paginaActual]);
 
-    async function inscribirme(t: Torneo) {
+  const [errorInscripcion, setErrorInscripcion] = useErrorModal(torneoAbierto);
+
+  async function inscribirme(t: Torneo) {
     try {
       await apiUnirseTorneo(t.id);
       setMisTorneosIds((prev) => [...prev, t.id]);
       setTorneoAbierto(null);
-      setToastMensaje(`¡Te inscribiste correctamente a ${t.nombre}!`);
-      setTimeout(() => setToastMensaje(null), 3000);
+      toast.exito(`¡Te inscribiste correctamente a ${t.nombre}!`);
     } catch (err: any) {
-      alert(err.message || "Error al inscribirse al torneo");
+      setErrorInscripcion(mensajeDeError(err, "Error al inscribirse al torneo"));
     }
   }
 
@@ -143,7 +145,7 @@ export default function ExplorarTorneosPage() {
                 {cargando ? (
           <p className="bo-empty-note">Cargando torneos disponibles...</p>
         ) : error ? (
-          <p className="bo-empty-note" style={{ color: "#c83b31" }}>{error}</p>
+          <p className="bo-empty-note bo-load-error" role="alert">{error}</p>
         ) : visibles.length > 0 ? (
           <>
             <div className="jg-card-grid">
@@ -246,6 +248,7 @@ export default function ExplorarTorneosPage() {
             <h4>Partidos confirmados</h4>
             <p className="bo-empty-note">Los partidos se publican en el fixture al iniciar el torneo.</p>
 
+            <MensajeError mensaje={errorInscripcion} />
             <div className="bo-modal-actions">
               {yaInscripto ? (
                 <button
@@ -270,12 +273,6 @@ export default function ExplorarTorneosPage() {
       )}
 
       {/* Toast de confirmación flotante */}
-      {toastMensaje && (
-        <div className="bo-toast" role="status" aria-live="polite">
-          <span className="bo-toast-icon">✓</span>
-          <span>{toastMensaje}</span>
-        </div>
-      )}
     </div>
   );
 }

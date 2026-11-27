@@ -115,8 +115,8 @@ export default function BackofficeDashboardPage() {
                   </tr>
                 ) : error ? (
                   <tr>
-                    <td colSpan={5} className="bo-table-empty" style={{ color: "#c83b31" }}>
-                      {error}
+                    <td colSpan={5} className="bo-table-empty bo-load-error">
+                      <span role="alert">{error}</span>
                     </td>
                   </tr>
                 ) : (

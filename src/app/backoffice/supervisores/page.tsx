@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import BackofficeHeader from "@/components/BackofficeHeader";
 import Paginacion from "@/components/Paginacion";
 import { CloseIcon, EditIcon, PlusIcon, SearchIcon, TrashIcon } from "@/components/BackofficeIcons";
 import { buscarSupervisores, SUPERVISORES, type Supervisor } from "@/data/supervisores";
 import { TORNEOS } from "@/data/torneos";
 import { apiAsignarSupervisor, apiQuitarSupervisor } from "@/lib/api";
+import { MensajeError, mensajeDeError, useErrorModal, useToast } from "@/components/feedback/FeedbackProvider";
 
 type ModoFormulario = "nuevo" | "editar";
 
@@ -27,19 +28,13 @@ function nombreTorneo(id: string): string {
 export default function SupervisoresPage() {
   const [supervisores, setSupervisores] = useState<Supervisor[]>(SUPERVISORES);
   const [busqueda, setBusqueda] = useState("");
-  const [toastMensaje, setToastMensaje] = useState("");
+  const toast = useToast();
   const [supervisorAEliminar, setSupervisorAEliminar] = useState<Supervisor | null>(null);
+  const [errorEliminar, setErrorEliminar] = useErrorModal(supervisorAEliminar);
   const [paginaActual, setPaginaActual] = useState(1);
   const SUPERVISORES_POR_PAGINA = 10;
 
   // El toast flotante desaparece solo después de 3 segundos
-  useEffect(() => {
-    if (!toastMensaje) return;
-    const timer = setTimeout(() => {
-      setToastMensaje("");
-    }, 3000);
-    return () => clearTimeout(timer);
-  }, [toastMensaje]);
 
   // Modal de "Crear supervisor" / "Editar supervisor" (comparten el mismo formulario).
   const [modoFormulario, setModoFormulario] = useState<ModoFormulario | null>(null);
@@ -128,7 +123,7 @@ export default function SupervisoresPage() {
         };
 
         setSupervisores((prev) => [...prev, datos]);
-        setToastMensaje("Supervisor asignado exitosamente en el servidor");
+        toast.exito("Supervisor asignado exitosamente en el servidor");
         cerrarFormulario();
         return;
       } catch (err: any) {
@@ -148,7 +143,7 @@ export default function SupervisoresPage() {
   };
 
   setSupervisores((prev) => [...prev, datos]);
-  setToastMensaje("Supervisor asignado con éxito");
+  toast.exito("Supervisor asignado con éxito");
   cerrarFormulario();
 }
 
@@ -169,7 +164,7 @@ export default function SupervisoresPage() {
           try {
             await apiQuitarSupervisor(tId, supervisorAEliminar.id);
           } catch (err: any) {
-            alert(err.message || "Error al desasignar supervisor en el servidor");
+            setErrorEliminar(mensajeDeError(err, "Error al desasignar supervisor en el servidor"));
             return;
           }
         }
@@ -177,7 +172,7 @@ export default function SupervisoresPage() {
     }
 
   setSupervisores((prev) => prev.filter((x) => x.id !== supervisorAEliminar.id));
-  setToastMensaje(`Se quitó a ${supervisorAEliminar.nombre}`);
+  toast.exito(`Se quitó a ${supervisorAEliminar.nombre}`);
   setSupervisorAEliminar(null);
 }
 
@@ -418,6 +413,8 @@ export default function SupervisoresPage() {
               ¿Estás seguro de que querés eliminar a <strong>{supervisorAEliminar.nombre}</strong>? Ya no podrá acceder al sistema ni cargar resultados de partidos.
             </p>
 
+            <MensajeError mensaje={errorEliminar} />
+
             <div className="modal-form-actions">
               <button
                 type="button"
@@ -438,12 +435,6 @@ export default function SupervisoresPage() {
         </div>
       )}
       {/* Toast flotante */}
-      {toastMensaje && (
-        <div className="bo-toast" role="status" aria-live="polite">
-          <span className="bo-toast-icon">✓</span>
-          <span>{toastMensaje}</span>
-        </div>
-      )}
     </div>
   );
 }

@@ -27,8 +27,8 @@ function ContenidoInvitacion({ tokenPromise }: { tokenPromise: Promise<{ token: 
     <div className="login-card" style={{ textAlign: "center" }}>
       {error ? (
         <>
-          <h2 style={{ color: "#FF9A9E", marginBottom: ".5rem" }}>Link no válido</h2>
-          <p className="bo-muted" style={{ marginBottom: "1.25rem" }}>{error}</p>
+          <h2 style={{ color: "var(--error-claro)", marginBottom: ".5rem" }}>Link no válido</h2>
+          <p className="bo-muted" role="alert" style={{ marginBottom: "1.25rem" }}>{error}</p>
           <Link href="/jugador" className="btn btn-lime btn-block">
             Ir a Mis Torneos
           </Link>
