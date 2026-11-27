@@ -15,6 +15,7 @@ export interface TorneoCreadoResponse {
   nombre: string;
   organizadorId: string;
   deporteId: string;
+  plantillaId: string | null;
   formato: string;
   visibilidad: string;
   cantidadRondas: number;
@@ -39,6 +40,7 @@ export interface ResolverInvitacionResponse {
 export interface ActualizarTorneoPayload {
   nombre?: string;
   deporteId?: string;
+  plantillaId?: string | null;
   formato?: "liga" | "eliminacion" | "grupos";
   visibilidad?: "publico" | "privado";
   cantidadRondas?: number;
@@ -255,4 +257,20 @@ export interface UpsertPredictionPayload {
   marcadorLocal: number;
   marcadorVisitante: number;
   usuarioId?: string;
+}
+// --- Catálogo (GET /deportes, GET /plantillas) ---
+export interface DeporteResponse {
+  id: string;
+  nombre: string;
+  tipoMarcador: "goles" | "puntos" | "sets";
+}
+
+export interface PlantillaResponse {
+  id: string;
+  deporteId: string;
+  nombre: string;
+  descripcion: string | null;
+  tipo: "sistema" | "personalizada";
+  organizadorId: string | null;
+  reglas: { resultadoExacto: number; aciertoGanador: number };
 }

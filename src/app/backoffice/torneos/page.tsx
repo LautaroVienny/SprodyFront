@@ -28,8 +28,19 @@ import {
   sanitizarTexto,
 } from "@/lib/validaciones";
 
-import { apiActualizarTorneo, apiGenerarInvitacion, apiListarTorneos } from "@/lib/api";
-import type { TorneoCardResponse } from "@/lib/types/torneos";
+import {
+  apiActualizarTorneo,
+  apiGenerarInvitacion,
+  apiListarDeportes,
+  apiListarPlantillas,
+  apiListarTorneos,
+} from "@/lib/api";
+import type {
+  ActualizarTorneoPayload,
+  DeporteResponse,
+  PlantillaResponse,
+  TorneoCardResponse,
+} from "@/lib/types/torneos";
 
 
 type Filtro = "Todos" | "Activos" | "Próximos" | "Finalizados";
@@ -50,18 +61,14 @@ function pillClase(estado: EstadoTorneo) {
   return "bo-pill";
 }
 
-const DEPORTES_MAP: Record<string, string> = {
-  "Fútbol": "11111111-1111-4111-8111-111111111111",
-  "Pádel": "22222222-2222-4222-8222-222222222222",
-  "Básquet": "33333333-3333-4333-8333-333333333333",
-  "Tenis": "44444444-3333-4333-8333-444444444444",
-};
-
 function TorneosContenido() {
   const router = useRouter();
   const searchParams = useSearchParams();
     const [torneosList, setTorneosList] = useState<Torneo[]>([]);
   const [cargando, setCargando] = useState(true);
+  const [catalogoPorTorneo, setCatalogoPorTorneo] = useState<
+    Record<string, { deporteId: string; plantillaId: string }>
+  >({});
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
   const [toastMensaje, setToastMensaje] = useState("");
   const [filtro, setFiltro] = useState<Filtro>("Todos");
@@ -92,6 +99,11 @@ function TorneosContenido() {
         equipos: [],
       }));
       setTorneosList(adaptados);
+      setCatalogoPorTorneo(
+        Object.fromEntries(
+          res.data.map((t) => [t.id, { deporteId: t.deporteId ?? "", plantillaId: t.plantillaId ?? "" }]),
+        ),
+      );
     } catch (err: any) {
       setErrorCarga(err.message || "Error al cargar los torneos");
     } finally {
@@ -127,9 +139,41 @@ function TorneosContenido() {
   // Modal para editar datos del torneo (mismo formulario que al crearlo)
   const [torneoEditando, setTorneoEditando] = useState<Torneo | null>(null);
   const [nombre, setNombre] = useState("");
-  const [deporte, setDeporte] = useState("Fútbol");
+  const [deporte, setDeporte] = useState("");
+  // Deportes y plantillas siempre desde el back: los ids cambian por ambiente.
+  const [deportes, setDeportes] = useState<DeporteResponse[]>([]);
+  const [plantillasEdit, setPlantillasEdit] = useState<PlantillaResponse[]>([]);
+  const [deporteIdEdit, setDeporteIdEdit] = useState("");
+  const [plantillaIdEdit, setPlantillaIdEdit] = useState("");
+
+  useEffect(() => {
+    apiListarDeportes()
+      .then(setDeportes)
+      .catch(() => setDeportes([]));
+  }, []);
+
+  // Plantillas del deporte elegido en el modal de edición.
+  useEffect(() => {
+    if (!deporteIdEdit) return;
+    let cancelado = false;
+    apiListarPlantillas(deporteIdEdit)
+      .then((lista) => {
+        if (cancelado) return;
+        setPlantillasEdit(lista);
+        // Si la plantilla actual no es del deporte elegido, proponemos la primera del sistema.
+        setPlantillaIdEdit((actual) =>
+          lista.some((p) => p.id === actual)
+            ? actual
+            : (lista.find((p) => p.tipo === "sistema") ?? lista[0])?.id ?? "",
+        );
+      })
+      .catch(() => !cancelado && setPlantillasEdit([]));
+    return () => {
+      cancelado = true;
+    };
+  }, [deporteIdEdit]);
+
   const [visibilidad, setVisibilidad] = useState<Visibilidad>("publico");
-  const [puntuacion, setPuntuacion] = useState("Clásica");
   const [cierre, setCierre] = useState("30 min antes del arranque");
   const [premios, setPremios] = useState("Solo al primero");
   const [pozo, setPozo] = useState("");
@@ -181,8 +225,11 @@ function TorneosContenido() {
     setTorneoEditando(t);
     setNombre(t.nombre);
     setDeporte(t.deporte);
+    const actual = catalogoPorTorneo[t.id];
+    setPlantillasEdit([]);
+    setDeporteIdEdit(actual?.deporteId || deportes.find((d) => d.nombre === t.deporte)?.id || "");
+    setPlantillaIdEdit(actual?.plantillaId ?? "");
     setVisibilidad(t.publico ?? true ? "publico" : "privado");
-    setPuntuacion("Clásica");
     let cierreGuardado = "30 min antes del arranque";
     try {
       const cfg = localStorage.getItem(`torneo_cierre_${t.id}`);
@@ -235,14 +282,20 @@ function TorneosContenido() {
     const esUUID = /^[0-9a-fA-F-]{36}$/.test(torneoEditando.id);
     // Si es un torneo real de PostgreSQL, le pegamos a la API
     if (esUUID) {
-      await apiActualizarTorneo(torneoEditando.id, {
+      const original = catalogoPorTorneo[torneoEditando.id];
+      const cambios: ActualizarTorneoPayload = {
         nombre: nombreLimpio,
-        deporteId: DEPORTES_MAP[deporte] || undefined,
         visibilidad,
         ciudad: ciudadLimpia || null,
         complejo: direccionLimpia || null,
         puestosConPremio: cantidadGanadores,
-      });
+      };
+      // Solo mandamos deporte/plantilla si cambiaron (cambiar la plantilla exige que no haya partidos jugados).
+      if (deporteIdEdit && deporteIdEdit !== original?.deporteId) cambios.deporteId = deporteIdEdit;
+      if (plantillaIdEdit !== (original?.plantillaId ?? "") || cambios.deporteId) {
+        cambios.plantillaId = plantillaIdEdit || null;
+      }
+      await apiActualizarTorneo(torneoEditando.id, cambios);
       try {
         localStorage.setItem(`torneo_cierre_${torneoEditando.id}`, cierre);
       } catch (e) {
@@ -547,13 +600,20 @@ function TorneosContenido() {
                   <select
                     id="edit-t-deporte"
                     className="bo-input"
-                    value={deporte}
-                    onChange={(e) => setDeporte(e.target.value)}
+                    value={deporteIdEdit}
+                    onChange={(e) => {
+                      setPlantillasEdit([]);
+                      setDeporteIdEdit(e.target.value);
+                      setDeporte(deportes.find((d) => d.id === e.target.value)?.nombre ?? "");
+                    }}
+                    disabled={deportes.length === 0}
                   >
-                    <option>Fútbol</option>
-                    <option>Básquet</option>
-                    <option>Tenis</option>
-                    <option>Pádel</option>
+                    {deportes.length === 0 && <option value="">No hay deportes disponibles</option>}
+                    {deportes.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.nombre}
+                      </option>
+                    ))}
                   </select>
                 </div>
 
@@ -614,12 +674,16 @@ function TorneosContenido() {
                   <select
                     id="edit-t-puntuacion"
                     className="bo-input"
-                    value={puntuacion}
-                    onChange={(e) => setPuntuacion(e.target.value)}
+                    value={plantillaIdEdit}
+                    onChange={(e) => setPlantillaIdEdit(e.target.value)}
                   >
-                    <option>Clásica</option>
-                    <option>Exacta (bonus por marcador justo)</option>
-                    <option>Por fase (grupos + eliminación)</option>
+                    <option value="">Sin plantilla</option>
+                    {plantillasEdit.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.nombre} (exacto {p.reglas.resultadoExacto} / ganador {p.reglas.aciertoGanador})
+                        {p.tipo === "personalizada" ? " · mía" : ""}
+                      </option>
+                    ))}
                   </select>
                 </div>
 
