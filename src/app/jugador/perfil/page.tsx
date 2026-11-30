@@ -9,30 +9,48 @@ import {
   apiUpdateProfile,
   fetchPaises,
   fetchProvincias,
-  fetchCiudades
+  fetchCiudades,
+  apiListarTorneos,
+  apiListarMisPronosticos
 } from "@/lib/api"; 
 import { UsuarioResponse, GeoItem } from "@/lib/types/auth"; 
 import { CloseIcon, EditIcon } from "@/components/BackofficeIcons"; 
 import { sanitizarTexto } from "@/lib/validaciones"; 
-import {
-  esFavorito,
-  evaluarPronostico,
-  getPronosticos,
-  nombreEquipo,
-  partidosDe,
-  puntosDe,
-  torneosInscriptos,
-} from "@/data/jugador"; 
 import { MensajeError, useToast } from "@/components/feedback/FeedbackProvider";
+import Paginacion from "@/components/Paginacion";
+
+interface AciertoItem {
+  id: string;
+  torneoNombre: string;
+  localNombre: string;
+  visitanteNombre: string;
+  resultadoReal: string;
+  miPronostico: string;
+  puntos: number;
+}
 
 export default function MiPerfilPage() {
   const acceso = useAccesoJugador();
-  const torneosBase = torneosInscriptos();
-  const pronosticos = getPronosticos();
-  const torneos = torneosBase;
 
   // Estado para el usuario real traído del backend
   const [usuario, setUsuario] = useState<UsuarioResponse | null>(null);
+
+  // Estadísticas reales del jugador
+  const [cantTorneosInscriptos, setCantTorneosInscriptos] = useState<number>(0);
+  const [puntosTotales, setPuntosTotales] = useState<number>(0);
+  const [aciertosLista, setAciertosLista] = useState<AciertoItem[]>([]);
+  const [efectividad, setEfectividad] = useState<number>(0);
+  const [cargandoEstadisticas, setCargandoEstadisticas] = useState(true);
+
+  // Paginación de apuestas ganadas (10 por página)
+  const [paginaApuestas, setPaginaApuestas] = useState(1);
+  const APUESTAS_POR_PAGINA = 10;
+
+  const totalPaginasApuestas = Math.ceil(aciertosLista.length / APUESTAS_POR_PAGINA) || 1;
+  const aciertosPaginados = useMemo(() => {
+    const inicio = (paginaApuestas - 1) * APUESTAS_POR_PAGINA;
+    return aciertosLista.slice(inicio, inicio + APUESTAS_POR_PAGINA);
+  }, [aciertosLista, paginaApuestas]);
 
   // Estados de Modales y Formularios
   const [modalEditarAbierto, setModalEditarAbierto] = useState(false);
@@ -77,6 +95,67 @@ export default function MiPerfilPage() {
   useEffect(() => {
     cargarPerfil();
     fetchPaises().then(setPaises).catch(() => {});
+
+    // Cargar estadísticas y pronósticos reales del backend
+    setCargandoEstadisticas(true);
+    apiListarTorneos({ soloMisTorneos: true, limit: 50 })
+      .then(async (resTorneos) => {
+        const torneosMios = resTorneos.data || [];
+        setCantTorneosInscriptos(torneosMios.length);
+
+        if (torneosMios.length === 0) {
+          setPuntosTotales(0);
+          setAciertosLista([]);
+          setEfectividad(0);
+          setCargandoEstadisticas(false);
+          return;
+        }
+
+        // Para cada torneo, buscamos los pronósticos del usuario
+        let sumaPuntos = 0;
+        let cantEvaluados = 0;
+        const aciertosTemp: AciertoItem[] = [];
+
+        await Promise.all(
+          torneosMios.map(async (t) => {
+            try {
+              const resPron = await apiListarMisPronosticos(t.id);
+              if (resPron?.items) {
+                for (const row of resPron.items) {
+                  const pts = row.pronostico?.puntosObtenidos;
+                  if (typeof pts === "number") {
+                    cantEvaluados++;
+                    sumaPuntos += pts;
+                    if (pts > 0 && row.pronostico) {
+                      aciertosTemp.push({
+                        id: row.partido.id,
+                        torneoNombre: t.nombre,
+                        localNombre: row.partido.local?.nombre || "Local",
+                        visitanteNombre: row.partido.visitante?.nombre || "Visitante",
+                        resultadoReal: `${row.partido.marcadorLocal ?? "-"} - ${row.partido.marcadorVisitante ?? "-"}`,
+                        miPronostico: `${row.pronostico.marcadorLocal} - ${row.pronostico.marcadorVisitante}`,
+                        puntos: pts,
+                      });
+                    }
+                  }
+                }
+              }
+            } catch (e) {
+              console.error(`Error al traer pronósticos del torneo ${t.id}:`, e);
+            }
+          })
+        );
+
+        setPuntosTotales(sumaPuntos);
+        setAciertosLista(aciertosTemp);
+        setEfectividad(cantEvaluados > 0 ? Math.round((aciertosTemp.length / cantEvaluados) * 100) : 0);
+      })
+      .catch((err) => {
+        console.error("Error al cargar torneos del jugador para estadísticas:", err);
+      })
+      .finally(() => {
+        setCargandoEstadisticas(false);
+      });
   }, []);
 
   useEffect(() => {
@@ -183,23 +262,6 @@ export default function MiPerfilPage() {
     }
   }
 
-  // Recorremos todos los partidos jugados que el jugador pronosticó para armar
-  // sus estadísticas (aciertos, efectividad, puntos) y la lista de aciertos.
-  const evaluados = torneos.flatMap((t) =>
-    partidosDe(t)
-      .filter((p) => p.jugado && pronosticos[p.id])
-      .map((p) => {
-        const pron = pronosticos[p.id];
-        const resultado = evaluarPronostico(pron, p);
-        return { torneo: t, partido: p, pronostico: pron, resultado, puntos: puntosDe(resultado) };
-      })
-  );
-
-  const aciertos = evaluados.filter((e) => e.puntos > 0);
-  const puntosTotales = evaluados.reduce((total, e) => total + e.puntos, 0);
-  const efectividad =
-    evaluados.length > 0 ? Math.round((aciertos.length / evaluados.length) * 100) : 0;
-
   if (acceso.estado !== "ok") return null;
 
   return (
@@ -256,23 +318,22 @@ export default function MiPerfilPage() {
 
         <div className="bo-kpi-row">
           <div className="bo-kpi">
-            <span className="bo-kpi-number">{torneos.length}</span>
+            <span className="bo-kpi-number">{cargandoEstadisticas ? "..." : cantTorneosInscriptos}</span>
             <span className="bo-kpi-label">Torneos inscriptos</span>
           </div>
           <div className="bo-kpi">
-            <span className="bo-kpi-number">{puntosTotales}</span>
+            <span className="bo-kpi-number">{cargandoEstadisticas ? "..." : puntosTotales}</span>
             <span className="bo-kpi-label">Puntos totales</span>
           </div>
           <div className="bo-kpi">
-            <span className="bo-kpi-number">{aciertos.length}</span>
+            <span className="bo-kpi-number">{cargandoEstadisticas ? "..." : aciertosLista.length}</span>
             <span className="bo-kpi-label">Aciertos</span>
           </div>
           <div className="bo-kpi">
-            <span className="bo-kpi-number">{efectividad}%</span>
+            <span className="bo-kpi-number">{cargandoEstadisticas ? "..." : `${efectividad}%`}</span>
             <span className="bo-kpi-label">Efectividad</span>
           </div>
         </div>
-
 
         <section className="bo-card">
           <h2>Apuestas ganadas</h2>
@@ -288,25 +349,28 @@ export default function MiPerfilPage() {
                 </tr>
               </thead>
               <tbody>
-                {aciertos.map((e) => (
-                  <tr key={e.partido.id}>
-                    <td>{e.torneo.nombre}</td>
-                    <td>
-                      {nombreEquipo(e.torneo, e.partido.equipoLocalId)} vs{" "}
-                      {nombreEquipo(e.torneo, e.partido.equipoVisitanteId)}
-                    </td>
-                    <td>
-                      {e.partido.golesLocal} - {e.partido.golesVisitante}
-                    </td>
-                    <td>
-                      {e.pronostico.golesLocal} - {e.pronostico.golesVisitante}
-                    </td>
-                    <td>
-                      <span className="bo-pill bo-pill-lima">+{e.puntos}</span>
+                {cargandoEstadisticas ? (
+                  <tr>
+                    <td colSpan={5} className="bo-table-empty">
+                      Cargando estadísticas...
                     </td>
                   </tr>
-                ))}
-                {aciertos.length === 0 && (
+                ) : (
+                  aciertosPaginados.map((e) => (
+                    <tr key={e.id}>
+                      <td>{e.torneoNombre}</td>
+                      <td>
+                        {e.localNombre} vs {e.visitanteNombre}
+                      </td>
+                      <td>{e.resultadoReal}</td>
+                      <td>{e.miPronostico}</td>
+                      <td>
+                        <span className="bo-pill bo-pill-lima">+{e.puntos}</span>
+                      </td>
+                    </tr>
+                  ))
+                )}
+                {!cargandoEstadisticas && aciertosLista.length === 0 && (
                   <tr>
                     <td colSpan={5} className="bo-table-empty">
                       Todavía no acertaste ningún pronóstico. ¡Ya va a llegar!
@@ -316,6 +380,18 @@ export default function MiPerfilPage() {
               </tbody>
             </table>
           </div>
+
+          {!cargandoEstadisticas && aciertosLista.length > APUESTAS_POR_PAGINA && (
+            <div style={{ marginTop: "1rem" }}>
+              <Paginacion
+                paginaActual={paginaApuestas}
+                totalPaginas={totalPaginasApuestas}
+                totalElementos={aciertosLista.length}
+                porPagina={APUESTAS_POR_PAGINA}
+                onCambiarPagina={(pag) => setPaginaApuestas(pag)}
+              />
+            </div>
+          )}
         </section>
       </main>
 

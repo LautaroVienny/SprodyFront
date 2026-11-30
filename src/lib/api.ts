@@ -767,3 +767,39 @@ export async function apiEliminarPartido(
   const mensaje = typeof data.message === "string" && data.message ? data.message : "Error al eliminar el partido";
   throw new ApiError(mensaje, res.status, data);
 }
+
+/** Finaliza el torneo definitivamente (solo organizador o SADMIN). No admite más resultados ni pronósticos. */
+export async function apiFinalizarTorneo(torneoId: string): Promise<void> {
+  const url = `${API_URL}/torneos/${torneoId}/finalizar`;
+  const res = await fetchConSesion(url, {
+    method: "PATCH",
+    credentials: "include",
+  });
+
+  if (!res.ok) {
+    const errorData: Record<string, unknown> = await res.json().catch(() => ({}));
+    const mensaje =
+      typeof errorData.message === "string" && errorData.message
+        ? errorData.message
+        : "Error al finalizar el torneo";
+    throw new ApiError(mensaje, res.status, errorData);
+  }
+}
+
+/** El jugador autenticado abandona el torneo (solo antes del primer partido jugado). */
+export async function apiAbandonarTorneo(torneoId: string): Promise<void> {
+  const url = `${API_URL}/torneos/${torneoId}/participantes/me`;
+  const res = await fetchConSesion(url, {
+    method: "DELETE",
+    credentials: "include",
+  });
+
+  if (!res.ok) {
+    const errorData: Record<string, unknown> = await res.json().catch(() => ({}));
+    const mensaje =
+      typeof errorData.message === "string" && errorData.message
+        ? errorData.message
+        : "Error al abandonar el torneo";
+    throw new ApiError(mensaje, res.status, errorData);
+  }
+}

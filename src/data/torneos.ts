@@ -28,6 +28,8 @@ export type PartidoFixture = {
   hora: string;
   cierre: string;
   jugado: boolean;
+  pronosticosAbiertos?: boolean;
+  cierrePronosticos?: string | null;
   golesLocal?: number;
   golesVisitante?: number;
   goleadores?: Goleador[];

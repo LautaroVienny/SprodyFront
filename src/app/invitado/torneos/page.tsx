@@ -136,7 +136,7 @@ export default function InvitadoTorneosPage() {
                   id: t.id,
                   nombre: t.nombre,
                   deporte: t.deporteNombre,
-                  estado: "En curso",
+                  estado: t.estado === "finalizado" ? "Finalizado" : "En curso",
                   publico: true,
                   jugadores: t.cantidadParticipantes,
                   pozo: "$0",

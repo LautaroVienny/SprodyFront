@@ -107,7 +107,7 @@ export default function TorneoDetalleSupervisor({ id }: { id: string }) {
           const torneoAdaptado: Torneo = {
             id: encontrado.id,
             nombre: encontrado.nombre,
-            estado: "En curso" as EstadoTorneo,
+            estado: (encontrado.estado === "finalizado" ? "Finalizado" : "En curso") as EstadoTorneo,
             deporte: encontrado.deporteNombre || "Fútbol",
             pozo: "$0",
             partidosPendientes: [],
@@ -135,19 +135,11 @@ export default function TorneoDetalleSupervisor({ id }: { id: string }) {
     if (!id) return;
     apiListarEquipos(id)
       .then((data) => {
-        let plantelesGuardados: Record<string, string[]> = {};
-        try {
-          const guardados = localStorage.getItem(`torneo_planteles_${id}`);
-          if (guardados) plantelesGuardados = JSON.parse(guardados);
-        } catch (e) {
-          console.error("Error al leer planteles de localStorage:", e);
-        }
-
         const adaptados: Equipo[] = data.map((eq) => ({
           id: eq.id,
           nombre: eq.nombre,
           puntos: 0,
-          jugadores: plantelesGuardados[eq.id] ?? [],
+          jugadores: [],
         }));
         setEquipos(adaptados);
       })
@@ -165,9 +157,6 @@ export default function TorneoDetalleSupervisor({ id }: { id: string }) {
         horaStr = d.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" });
 
         let cfgCierre: string | null = null;
-        try {
-          cfgCierre = localStorage.getItem(`torneo_cierre_${id}`);
-        } catch {}
         cierreStr = calcularCierreTexto(d, cfgCierre);
       }
       return {
@@ -559,13 +548,19 @@ export default function TorneoDetalleSupervisor({ id }: { id: string }) {
           <FixtureTorneo
             fixture={fixture}
             equipos={equipos}
-            onAgregarPartido={abrirNuevoPartido}
-            onEditarPartido={abrirEditarPartido}
+            onAgregarPartido={torneo.estado !== "Finalizado" ? abrirNuevoPartido : undefined}
+            onEditarPartido={torneo.estado !== "Finalizado" ? abrirEditarPartido : undefined}
             onEliminarPartido={torneo.estado !== "Finalizado" ? eliminarPartido : undefined}
             eliminandoId={eliminandoId}
           />
         )}
-        {tab === "Resultados" && <ResultadosTorneo fixture={fixture} equipos={equipos} onGuardar={guardarResultado} />}
+        {tab === "Resultados" && (
+          <ResultadosTorneo
+            fixture={fixture}
+            equipos={equipos}
+            onGuardar={torneo.estado !== "Finalizado" ? guardarResultado : () => {}}
+          />
+        )}
         {tab === "Tabla de posiciones" && <TablaPosicionesTorneo equipos={equipos} fixture={fixture} />}
       </main>
 

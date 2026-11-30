@@ -27,7 +27,8 @@ import {
   apiListarEquipos, 
   apiListarPartidos, 
   apiListarMisPronosticos, 
-  apiGuardarPronostico 
+  apiGuardarPronostico,
+  apiAbandonarTorneo
 } from "@/lib/api";
 import type { StandingItem } from "@/lib/types/torneos";
 import {
@@ -118,7 +119,7 @@ export default function JugadorTorneoDetalle({ id }: { id: string }) {
               id: encontrado.id,
               nombre: encontrado.nombre,
               deporte: encontrado.deporteNombre,
-              estado: "En curso",
+              estado: encontrado.estado === "finalizado" ? "Finalizado" : "En curso",
               publico: encontrado.visibilidad === "publico",
               jugadores: encontrado.cantidadParticipantes,
               pozo: "$0",
@@ -156,6 +157,11 @@ export default function JugadorTorneoDetalle({ id }: { id: string }) {
   const [mensajeInscripcion, setMensajeInscripcion] = useState<string | null>(null);
   const toast = useToast();
 
+  // Modal para abandonar torneo
+  const [modalAbandonar, setModalAbandonar] = useState(false);
+  const [abandonando, setAbandonando] = useState(false);
+  const [errorAbandonar, setErrorAbandonar] = useState<string | null>(null);
+
   // Pronósticos ya confirmados (partidoId -> Pronostico)
   const [pronosticos, setPronosticos] = useState<Record<string, Pronostico>>(() => getPronosticos());
 
@@ -180,19 +186,11 @@ export default function JugadorTorneoDetalle({ id }: { id: string }) {
     setCargandoEquipos(true);
     apiListarEquipos(id)
       .then((data) => {
-        let plantelesGuardados: Record<string, string[]> = {};
-        try {
-          const guardados = localStorage.getItem(`torneo_planteles_${id}`);
-          if (guardados) plantelesGuardados = JSON.parse(guardados);
-        } catch (e) {
-          console.error("Error al leer planteles de localStorage:", e);
-        }
-
         const adaptados: Equipo[] = data.map((eq) => ({
           id: eq.id,
           nombre: eq.nombre,
           puntos: 0,
-          jugadores: plantelesGuardados[eq.id] ?? [],
+          jugadores: [],
         }));
         setEquiposApi(adaptados);
       })
@@ -209,6 +207,7 @@ export default function JugadorTorneoDetalle({ id }: { id: string }) {
   // Cargar fixture y pronósticos reales del jugador
   const [fixtureApi, setFixtureApi] = useState<Fecha[]>([]);
   const [jornadaActualSeleccionada, setJornadaActualSeleccionada] = useState(1);
+  const [hayPartidosJugados, setHayPartidosJugados] = useState(false);
 
   const cargarFixtureYPronosticos = (jornada?: number) => {
     if (!id || !inscripto) return;
@@ -222,6 +221,15 @@ export default function JugadorTorneoDetalle({ id }: { id: string }) {
       if (!resFixture?.data) return;
       const jornadaNum = resFixture.meta.jornada;
       setJornadaActualSeleccionada(jornadaNum);
+
+      // Si en los metadatos de las jornadas hay algún partido con estado jugado, bloqueamos el botón de abandonar
+      if (resFixture.meta?.jornadas) {
+        const algunJugadoEnMeta = resFixture.meta.jornadas.some((j) => j.partidos > j.pendientes);
+        const algunJugadoEnData = resFixture.data.some((p) => p.estado === "jugado");
+        if (algunJugadoEnMeta || algunJugadoEnData) {
+          setHayPartidosJugados(true);
+        }
+      }
 
       // Sincronizamos pronósticos guardados
       if (resPronosticos?.items) {
@@ -247,9 +255,6 @@ export default function JugadorTorneoDetalle({ id }: { id: string }) {
           horaStr = d.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" });
 
           let cfgCierre: string | null = null;
-          try {
-            cfgCierre = localStorage.getItem(`torneo_cierre_${id}`);
-          } catch {}
           cierreStr = calcularCierreTexto(d, cfgCierre);
         }
         return {
@@ -260,6 +265,8 @@ export default function JugadorTorneoDetalle({ id }: { id: string }) {
           hora: horaStr,
           cierre: cierreStr,
           jugado: m.estado === "jugado",
+          pronosticosAbiertos: m.pronosticosAbiertos ?? true,
+          cierrePronosticos: m.cierrePronosticos ?? null,
           golesLocal: m.marcadorLocal ?? undefined,
           golesVisitante: m.marcadorVisitante ?? undefined,
         };
@@ -280,10 +287,10 @@ export default function JugadorTorneoDetalle({ id }: { id: string }) {
   };
 
   useEffect(() => {
-    if (inscripto && (tab === "Fixture" || tab === "Predicciones" || tab === "Tabla de posiciones")) {
+    if (inscripto) {
       cargarFixtureYPronosticos();
     }
-  }, [id, inscripto, tab]);
+  }, [id, inscripto]);
 
   function setTab(t: TabId) {
     setTabState(t);
@@ -414,9 +421,28 @@ async function inscribirme() {
         toast.error(mensajeDeError(err, "No se pudo completar la inscripción"));
       }
     } finally {
-    setInscribiendo(false);
+      setInscribiendo(false);
+    }
   }
-}
+
+  async function handleConfirmarAbandonar() {
+    if (!torneo?.id) return;
+    setAbandonando(true);
+    setErrorAbandonar(null);
+    try {
+      const esUUID = /^[0-9a-fA-F-]{36}$/.test(torneo.id);
+      if (esUUID) {
+        await apiAbandonarTorneo(torneo.id);
+      }
+      setInscripto(false);
+      setModalAbandonar(false);
+      toast.exito("Has abandonado el torneo con éxito.");
+    } catch (err: any) {
+      setErrorAbandonar(mensajeDeError(err, "No se pudo abandonar el torneo"));
+    } finally {
+      setAbandonando(false);
+    }
+  }
 
   const equipoPorId = (eqId: string) => equipos.find((e) => e.id === eqId);
 
@@ -481,11 +507,28 @@ async function inscribirme() {
         </p>
 
         <div className="torneo-head">
-          <h1>{torneo.nombre}</h1>
-          <span className={pillClase(torneo.estado)}>{torneo.estado}</span>
+          <div style={{ display: "flex", alignItems: "center", gap: ".65rem", flexWrap: "wrap" }}>
+            <h1>{torneo.nombre}</h1>
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: ".75rem" }}>
+            <span className={pillClase(torneo.estado)}>{torneo.estado}</span>
+            {inscripto && torneo.estado !== "Finalizado" && !hayPartidosJugados && (
+              <button
+                type="button"
+                className="btn btn-danger btn-sm"
+                onClick={() => {
+                  setErrorAbandonar(null);
+                  setModalAbandonar(true);
+                }}
+                title="Abandonar este torneo (solo disponible antes del inicio de la competencia)"
+              >
+                Abandonar torneo
+              </button>
+            )}
+          </div>
         </div>
 
-                {!inscripto ? (
+                {!inscripto && torneo.estado !== "Finalizado" ? (
           <section className="bo-card jg-aviso-inscripcion" style={{ marginBottom: "1.25rem" }}>
             <div>
               <p>Todavía no estás inscripto en este torneo. Solicitá tu ingreso para poder participar y cargar pronósticos.</p>
@@ -599,7 +642,9 @@ async function inscribirme() {
                           const pronosticoGuardado = pronosticos[p.id];
                           const b = getBorrador(p);
 
-                          const puedePronosticar = !p.jugado;
+                          const torneoFinalizado = torneo.estado === "Finalizado";
+                          const pronosticosCerrados = torneoFinalizado || p.pronosticosAbiertos === false || p.jugado;
+                          const puedePronosticar = !pronosticosCerrados;
                           const estaEditando = puedePronosticar && (!pronosticoGuardado || editando.includes(p.id));
                           const puedeGuardar =
                             b.golesLocal.trim() !== "" &&
@@ -695,7 +740,7 @@ async function inscribirme() {
                                           res === "exacto"
                                             ? "¡Acierto exacto!"
                                             : res === "ganador"
-                                            ? "¡Acertaste el resultado!"
+                                            ? "¡Acertaste el ganador!"
                                             : "Fallado";
                                         return (
                                           <span
@@ -710,6 +755,17 @@ async function inscribirme() {
                                       })()
                                     ) : (
                                       <span className="bo-muted">No pronosticaste este partido</span>
+                                    )}
+                                  </div>
+                                ) : pronosticosCerrados ? (
+                                  <div style={{ textAlign: "center", fontSize: ".85rem" }}>
+                                    <span className="bo-pill bo-pill-dark" style={{ marginRight: ".5rem" }}>
+                                      Pronósticos cerrados
+                                    </span>
+                                    {pronosticoGuardado ? (
+                                      <span className="bo-pill bo-pill-lima">✓ Tu pronóstico: {pronosticoGuardado.golesLocal} - {pronosticoGuardado.golesVisitante}</span>
+                                    ) : (
+                                      <span className="bo-muted">No llegaste a pronosticar</span>
                                     )}
                                   </div>
                                 ) : estaEditando ? (
@@ -1009,6 +1065,64 @@ async function inscribirme() {
             </button>
           ))}
         </nav>
+      )}
+
+      {/* Modal Confirmar Abandonar Torneo */}
+      {modalAbandonar && (
+        <div className="modal-overlay" onClick={() => !abandonando && setModalAbandonar(false)}>
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Confirmar abandonar torneo"
+            onClick={(e) => e.stopPropagation()}
+            style={{ maxWidth: 440 }}
+          >
+            <button
+              type="button"
+              className="modal-close"
+              aria-label="Cerrar"
+              disabled={abandonando}
+              onClick={() => setModalAbandonar(false)}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+            <h3>¿Abandonar torneo?</h3>
+            <p style={{ fontSize: ".92rem", color: "var(--suave-claro)", marginBottom: "1.2rem" }}>
+              ¿Estás seguro de que querés abandonar el torneo <strong>&ldquo;{torneo?.nombre}&rdquo;</strong>?
+            </p>
+            <p style={{ fontSize: ".85rem", color: "var(--suave-claro)", marginBottom: "1.2rem", lineHeight: "1.4" }}>
+              Dejarás de figurar en la tabla de posiciones y no podrás enviar nuevos pronósticos. Si el torneo sigue disponible, podrás volver a solicitar unirte más adelante.
+            </p>
+
+            {errorAbandonar && (
+              <p className="bo-info-note bo-load-error" role="alert" style={{ marginBottom: "1rem" }}>
+                {errorAbandonar}
+              </p>
+            )}
+
+            <div className="modal-form-actions">
+              <button
+                type="button"
+                className="btn btn-outline-dark"
+                disabled={abandonando}
+                onClick={() => setModalAbandonar(false)}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger"
+                disabled={abandonando}
+                onClick={handleConfirmarAbandonar}
+              >
+                {abandonando ? "Abandonando..." : "Sí, abandonar torneo"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
     </>

@@ -62,27 +62,17 @@ export function puntosDe(resultado: ResultadoPronostico | null): number {
 }
 
 // ---------- Favoritos ----------
-// Persistencia en sesión del navegador mientras se integra con la tabla torneo_favoritos del backend.
-const CLAVE_FAVORITOS = "sprody.favoritos";
+// Estado en memoria durante la sesión activa (sin ensuciar sessionStorage del navegador)
+let favoritosMemoria: string[] = [];
 
 function leerFavoritosStorage(): string[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const data = window.sessionStorage.getItem(CLAVE_FAVORITOS);
-    return data ? JSON.parse(data) : [];
-  } catch {
-    return [];
-  }
+  return favoritosMemoria;
 }
 
 function guardarFavoritosStorage(lista: string[]) {
+  favoritosMemoria = lista;
   if (typeof window !== "undefined") {
-    try {
-      window.sessionStorage.setItem(CLAVE_FAVORITOS, JSON.stringify(lista));
-      window.dispatchEvent(new Event("sprody:favoritos-cambio"));
-    } catch {
-      // Ignorar si storage falla
-    }
+    window.dispatchEvent(new Event("sprody:favoritos-cambio"));
   }
 }
 
@@ -95,7 +85,7 @@ export function esFavorito(torneoId: string): boolean {
 }
 
 export function toggleFavorito(torneoId: string): boolean {
-  const lista = leerFavoritosStorage();
+  const lista = [...leerFavoritosStorage()];
   const idx = lista.indexOf(torneoId);
   let esFav = false;
   if (idx >= 0) {
@@ -110,31 +100,14 @@ export function toggleFavorito(torneoId: string): boolean {
 }
 
 // ---------- Inscripciones ----------
-const CLAVE_INSCRIPCIONES = "sprody.inscripciones";
-const INSCRIPCIONES_DEFECTO = ["torneo-inicial-baradero-2026", "champions-league"];
+let inscripcionesMemoria: string[] = ["torneo-inicial-baradero-2026", "champions-league"];
 
 function getInscripciones(): string[] {
-  if (typeof window === "undefined") return INSCRIPCIONES_DEFECTO;
-  try {
-    const guardadas = window.sessionStorage.getItem(CLAVE_INSCRIPCIONES);
-    if (!guardadas) {
-      window.sessionStorage.setItem(CLAVE_INSCRIPCIONES, JSON.stringify(INSCRIPCIONES_DEFECTO));
-      return INSCRIPCIONES_DEFECTO;
-    }
-    return JSON.parse(guardadas);
-  } catch {
-    return INSCRIPCIONES_DEFECTO;
-  }
+  return inscripcionesMemoria;
 }
 
 function setInscripciones(lista: string[]) {
-  if (typeof window !== "undefined") {
-    try {
-      window.sessionStorage.setItem(CLAVE_INSCRIPCIONES, JSON.stringify(lista));
-    } catch {
-      // Ignorar si storage falla
-    }
-  }
+  inscripcionesMemoria = lista;
 }
 
 export function estaInscripto(torneoId: string): boolean {

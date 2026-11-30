@@ -151,8 +151,20 @@ export default function LoginForm() {
   const [listaCiudades, setListaCiudades] = useState<GeoItem[]>([]);
   const [loading, setLoading] = useState(false);
 
-  // 👇 1. Cargar la lista de países cuando se abre la página:
+  // 👇 1. Cargar la lista de países cuando se abre la página y asegurar storage limpio:
   useEffect(() => {
+    try {
+      // Limpiar claves huérfanas de pruebas anteriores
+      const clavesABorrar: string[] = [];
+      for (let i = 0; i < window.localStorage.length; i++) {
+        const k = window.localStorage.key(i);
+        if (k && k.startsWith("torneo_")) {
+          clavesABorrar.push(k);
+        }
+      }
+      clavesABorrar.forEach((k) => window.localStorage.removeItem(k));
+    } catch {}
+
     fetchPaises()
       .then((data) => setListaPaises(data))
       .catch((err) => console.error("Error al cargar países:", err));

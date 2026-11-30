@@ -155,7 +155,7 @@ export default function ExplorarTorneosPage() {
                   id: t.id,
                   nombre: t.nombre,
                   deporte: t.deporteNombre,
-                  estado: "En curso",
+                  estado: t.estado === "finalizado" ? "Finalizado" : "En curso",
                   publico: t.visibilidad === "publico",
                   jugadores: t.cantidadParticipantes,
                   pozo: "$0",

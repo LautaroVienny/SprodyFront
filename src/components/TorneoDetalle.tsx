@@ -28,7 +28,8 @@ import {
   apiListarPartidos,
   apiCrearPartido,
   apiEditarPartido,
-  apiCargarResultado
+  apiCargarResultado,
+  apiFinalizarTorneo
 } from "@/lib/api";
 import type { StandingItem, ParticipanteItem } from "@/lib/types/torneos";
 import { sanitizarMarcador, sanitizarTexto, MAX_LONGITUD_NOMBRE_EQUIPO, MAX_LONGITUD_BUSQUEDA } from "@/lib/validaciones";
@@ -184,7 +185,7 @@ export default function TorneoDetalle({ id }: { id: string }) {
             id: encontrado.id,
             nombre: encontrado.nombre,
             deporte: encontrado.deporteNombre || "Fútbol",
-            estado: "En curso" as EstadoTorneo,
+            estado: (encontrado.estado === "finalizado" ? "Finalizado" : "En curso") as EstadoTorneo,
             jugadores: encontrado.cantidadParticipantes,
             pozo: "$0",
             publico: encontrado.visibilidad === "publico",
@@ -246,19 +247,11 @@ export default function TorneoDetalle({ id }: { id: string }) {
     setCargandoEquipos(true);
     apiListarEquipos(id)
       .then((data) => {
-        let plantelesGuardados: Record<string, string[]> = {};
-        try {
-          const guardados = localStorage.getItem(`torneo_planteles_${id}`);
-          if (guardados) plantelesGuardados = JSON.parse(guardados);
-        } catch (e) {
-          console.error("Error al leer planteles de localStorage:", e);
-        }
-
         const adaptados: Equipo[] = data.map((eq) => ({
           id: eq.id,
           nombre: eq.nombre,
           puntos: 0,
-          jugadores: plantelesGuardados[eq.id] ?? [],
+          jugadores: [],
         }));
         setEquipos(adaptados);
       })
@@ -281,9 +274,6 @@ export default function TorneoDetalle({ id }: { id: string }) {
         horaStr = d.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" });
 
         let cfgCierre: string | null = null;
-        try {
-          cfgCierre = localStorage.getItem(`torneo_cierre_${id}`);
-        } catch {}
         cierreStr = calcularCierreTexto(d, cfgCierre);
       }
       return {
@@ -531,6 +521,11 @@ export default function TorneoDetalle({ id }: { id: string }) {
   const [supervisorADesasignar, setSupervisorADesasignar] = useState<Supervisor | null>(null);
   const [errorDesasignar, setErrorDesasignar] = useErrorModal(supervisorADesasignar);
   const [errorSupervisor, setErrorSupervisor] = useState<string | null>(null);
+
+  // Modal para finalizar el torneo
+  const [modalFinalizar, setModalFinalizar] = useState(false);
+  const [finalizandoTorneo, setFinalizandoTorneo] = useState(false);
+  const [errorFinalizar, setErrorFinalizar] = useErrorModal(modalFinalizar);
   // Carga los supervisores reales si el torneo tiene UUID
   useEffect(() => {
     if (!torneo?.id) return;
@@ -631,6 +626,25 @@ export default function TorneoDetalle({ id }: { id: string }) {
     );
     toast.exito(`Se quitó a ${supervisorADesasignar.nombre} del torneo`);
     setSupervisorADesasignar(null);
+  }
+
+  async function confirmarFinalizarTorneo() {
+    if (!torneo?.id) return;
+    setFinalizandoTorneo(true);
+    setErrorFinalizar("");
+    try {
+      const esUUID = /^[0-9a-fA-F-]{36}$/.test(torneo.id);
+      if (esUUID) {
+        await apiFinalizarTorneo(torneo.id);
+      }
+      setTorneo((prev: any) => (prev ? { ...prev, estado: "Finalizado" } : prev));
+      toast.exito("El torneo ha sido finalizado con éxito.");
+      setModalFinalizar(false);
+    } catch (err: any) {
+      setErrorFinalizar(mensajeDeError(err, "No se pudo finalizar el torneo"));
+    } finally {
+      setFinalizandoTorneo(false);
+    }
   }
 
   // Ranking de predicciones
@@ -822,15 +836,6 @@ export default function TorneoDetalle({ id }: { id: string }) {
 
     if (modoFormulario === "editar" && equipoEditandoId) {
       const nuevosJugadores = nombresJugadores(seleccionados);
-      try {
-        const guardados = localStorage.getItem(`torneo_planteles_${id}`);
-        const planteles = guardados ? JSON.parse(guardados) : {};
-        planteles[equipoEditandoId] = nuevosJugadores;
-        localStorage.setItem(`torneo_planteles_${id}`, JSON.stringify(planteles));
-      } catch (e) {
-        console.error("Error al guardar plantel en localStorage:", e);
-      }
-
       setEquipos((prev) =>
         prev.map((eq) =>
           eq.id === equipoEditandoId
@@ -1096,7 +1101,19 @@ export default function TorneoDetalle({ id }: { id: string }) {
               return <span className={vis.clase}>{vis.texto}</span>;
             })()}
           </div>
-          <span className={pillClase(torneo.estado)}>{torneo.estado}</span>
+          <div style={{ display: "flex", alignItems: "center", gap: ".75rem" }}>
+            <span className={pillClase(torneo.estado)}>{torneo.estado}</span>
+            {torneo.estado !== "Finalizado" && (
+              <button
+                type="button"
+                className="btn btn-danger btn-sm"
+                onClick={() => setModalFinalizar(true)}
+                title="Finalizar torneo de forma definitiva"
+              >
+                Finalizar torneo
+              </button>
+            )}
+          </div>
         </div>
 
         {tab === "Resumen" && (
@@ -1182,9 +1199,11 @@ export default function TorneoDetalle({ id }: { id: string }) {
           <section className="bo-card">
             <div className="bo-card-head">
               <h2>Equipos</h2>
-              <button type="button" className="btn btn-dark btn-sm" onClick={abrirNuevoEquipo}>
-                + Agregar equipo
-              </button>
+              {torneo.estado !== "Finalizado" && (
+                <button type="button" className="btn btn-dark btn-sm" onClick={abrirNuevoEquipo}>
+                  + Agregar equipo
+                </button>
+              )}
             </div>
             <div className="bo-table-wrap">
               <table className="bo-table">
@@ -1203,15 +1222,17 @@ export default function TorneoDetalle({ id }: { id: string }) {
                           <span>{eq.nombre}</span>
                         </div>
                       </td>
-                                            <td className="bo-table-action">
+                      <td className="bo-table-action">
                         <div className="bo-table-action-group" style={{ alignItems: "center" }}>
-                          <button
-                            type="button"
-                            className="btn btn-outline-dark btn-sm"
-                            onClick={() => abrirEditarEquipo(eq)}
-                          >
-                            Editar
-                          </button>
+                          {torneo.estado !== "Finalizado" && (
+                            <button
+                              type="button"
+                              className="btn btn-outline-dark btn-sm"
+                              onClick={() => abrirEditarEquipo(eq)}
+                            >
+                              Editar
+                            </button>
+                          )}
                           <button
                             type="button"
                             className="btn btn-dark btn-sm"
@@ -1219,16 +1240,18 @@ export default function TorneoDetalle({ id }: { id: string }) {
                           >
                             Ver equipo
                           </button>
-                          <button
-                            type="button"
-                            className="bo-icon-btn bo-icon-btn-danger"
-                            style={{ width: "31px", height: "31px" }}
-                            aria-label={`Eliminar equipo ${eq.nombre}`}
-                            title="Eliminar equipo"
-                            onClick={() => setEquipoAEliminar(eq)}
-                          >
-                            <TrashIcon />
-                          </button>
+                          {torneo.estado !== "Finalizado" && (
+                            <button
+                              type="button"
+                              className="bo-icon-btn bo-icon-btn-danger"
+                              style={{ width: "31px", height: "31px" }}
+                              aria-label={`Eliminar equipo ${eq.nombre}`}
+                              title="Eliminar equipo"
+                              onClick={() => setEquipoAEliminar(eq)}
+                            >
+                              <TrashIcon />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -1258,9 +1281,11 @@ export default function TorneoDetalle({ id }: { id: string }) {
           <section className="bo-card fixture-card">
             <div className="bo-card-head">
               <h2>Fixture</h2>
-              <button type="button" className="btn btn-dark btn-sm" onClick={abrirNuevoPartido}>
-                + Agregar partido
-              </button>
+              {torneo.estado !== "Finalizado" && (
+                <button type="button" className="btn btn-dark btn-sm" onClick={abrirNuevoPartido}>
+                  + Agregar partido
+                </button>
+              )}
             </div>
 
             <div className="fixture-content">
@@ -1351,36 +1376,38 @@ export default function TorneoDetalle({ id }: { id: string }) {
                             ) : (
                               <>
                                 <span className="fixture-cierre-pill">{p.cierre}</span>
-                                <div style={{ display: "flex", gap: ".25rem", marginLeft: ".25rem" }}>
-                                  <button
-                                    type="button"
-                                    className="resultado-editar-btn"
-                                    title="Editar partido"
-                                    aria-label="Editar partido"
-                                    onClick={() => abrirEditarPartido(p)}
-                                  >
-                                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                                      <path d="M4 20h4L19.5 8.5a2 2 0 0 0 0-2.8l-1.2-1.2a2 2 0 0 0-2.8 0L4 16v4z" />
-                                      <path d="M13.5 6.5l3 3" />
-                                    </svg>
-                                  </button>
-                                  {!torneoFinalizado && esIdDePartidoReal(p.id) && (
+                                {torneo.estado !== "Finalizado" && (
+                                  <div style={{ display: "flex", gap: ".25rem", marginLeft: ".25rem" }}>
                                     <button
                                       type="button"
                                       className="resultado-editar-btn"
-                                      style={{ color: "var(--error)" }}
-                                      title="Eliminar partido"
-                                      aria-label={`Eliminar ${local?.nombre ?? "Local"} vs ${visitante?.nombre ?? "Visitante"}`}
-                                      disabled={eliminandoId === p.id}
-                                      aria-busy={eliminandoId === p.id}
-                                      onClick={() => eliminarPartido(p, fechaActualFixture.numero)}
+                                      title="Editar partido"
+                                      aria-label="Editar partido"
+                                      onClick={() => abrirEditarPartido(p)}
                                     >
-                                      <svg viewBox="0 0 24 24" aria-hidden="true" width="16" height="16">
-                                        <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+                                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                                        <path d="M4 20h4L19.5 8.5a2 2 0 0 0 0-2.8l-1.2-1.2a2 2 0 0 0-2.8 0L4 16v4z" />
+                                        <path d="M13.5 6.5l3 3" />
                                       </svg>
                                     </button>
-                                  )}
-                                </div>
+                                    {!torneoFinalizado && esIdDePartidoReal(p.id) && (
+                                      <button
+                                        type="button"
+                                        className="resultado-editar-btn"
+                                        style={{ color: "var(--error)" }}
+                                        title="Eliminar partido"
+                                        aria-label={`Eliminar ${local?.nombre ?? "Local"} vs ${visitante?.nombre ?? "Visitante"}`}
+                                        disabled={eliminandoId === p.id}
+                                        aria-busy={eliminandoId === p.id}
+                                        onClick={() => eliminarPartido(p, fechaActualFixture.numero)}
+                                      >
+                                        <svg viewBox="0 0 24 24" aria-hidden="true" width="16" height="16">
+                                          <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+                                        </svg>
+                                      </button>
+                                    )}
+                                  </div>
+                                )}
                               </>
                             )}
                           </div>
@@ -1560,7 +1587,7 @@ export default function TorneoDetalle({ id }: { id: string }) {
                           </div>
 
                           <div className="resultado-accion">
-                            {estaEditando ? (
+                            {estaEditando && torneo.estado !== "Finalizado" ? (
                               <button
                                 type="button"
                                 className="btn btn-lime btn-sm"
@@ -1572,17 +1599,19 @@ export default function TorneoDetalle({ id }: { id: string }) {
                             ) : (
                               <>
                                 <span className="bo-pill bo-pill-lima">Guardado</span>
-                                <button
-                                  type="button"
-                                  className="resultado-editar-btn"
-                                  aria-label="Editar resultado"
-                                  onClick={() => handleEditarResultado(p)}
-                                >
-                                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                                    <path d="M4 20h4L19.5 8.5a2 2 0 0 0 0-2.8l-1.2-1.2a2 2 0 0 0-2.8 0L4 16v4z" />
-                                    <path d="M13.5 6.5l3 3" />
-                                  </svg>
-                                </button>
+                                {torneo.estado !== "Finalizado" && (
+                                  <button
+                                    type="button"
+                                    className="resultado-editar-btn"
+                                    aria-label="Editar resultado"
+                                    onClick={() => handleEditarResultado(p)}
+                                  >
+                                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                                      <path d="M4 20h4L19.5 8.5a2 2 0 0 0 0-2.8l-1.2-1.2a2 2 0 0 0-2.8 0L4 16v4z" />
+                                      <path d="M13.5 6.5l3 3" />
+                                    </svg>
+                                  </button>
+                                )}
                               </>
                             )}
                           </div>
@@ -1802,7 +1831,7 @@ export default function TorneoDetalle({ id }: { id: string }) {
                     </td>
                     <td>{item.puntos} pts</td>
                     <td className="bo-table-action">
-                      {!item.esOrganizador && (
+                      {!item.esOrganizador && torneo.estado !== "Finalizado" && (
                         <button
                           type="button"
                           className="bo-icon-btn bo-icon-btn-danger"
@@ -1893,13 +1922,15 @@ export default function TorneoDetalle({ id }: { id: string }) {
           <section className="bo-card">
             <div className="bo-card-head">
               <h2>Supervisores asignados ({supervisoresDelTorneo.length})</h2>
-              <button
-                type="button"
-                className="btn btn-dark btn-sm"
-                onClick={abrirAsignarSupervisor}
-              >
-                + Asignar supervisor
-              </button>
+              {torneo.estado !== "Finalizado" && (
+                <button
+                  type="button"
+                  className="btn btn-dark btn-sm"
+                  onClick={abrirAsignarSupervisor}
+                >
+                  + Asignar supervisor
+                </button>
+              )}
             </div>
             <div className="bo-table-wrap">
               <table className="bo-table">
@@ -1916,15 +1947,17 @@ export default function TorneoDetalle({ id }: { id: string }) {
                       <td style={{ fontWeight: 600 }}>{s.nombre}</td>
                       <td className="bo-muted">{s.email}</td>
                       <td className="bo-table-action">
-                        <button
-                          type="button"
-                          className="bo-icon-btn bo-icon-btn-danger"
-                          aria-label={`Quitar supervisor ${s.nombre}`}
-                          title="Eliminar del torneo"
-                          onClick={() => desasignarSupervisor(s)}
-                        >
-                          <TrashIcon />
-                        </button>
+                        {torneo.estado !== "Finalizado" && (
+                          <button
+                            type="button"
+                            className="bo-icon-btn bo-icon-btn-danger"
+                            aria-label={`Quitar supervisor ${s.nombre}`}
+                            title="Eliminar del torneo"
+                            onClick={() => desasignarSupervisor(s)}
+                          >
+                            <TrashIcon />
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -2552,6 +2585,71 @@ export default function TorneoDetalle({ id }: { id: string }) {
                 onClick={confirmarDesasignarSupervisor}
               >
                 Quitar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: confirmar finalización del torneo */}
+      {modalFinalizar && (
+        <div className="modal-overlay" onClick={() => !finalizandoTorneo && setModalFinalizar(false)}>
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Finalizar torneo"
+            onClick={(e) => e.stopPropagation()}
+            style={{ maxWidth: 460 }}
+          >
+            <button
+              type="button"
+              className="modal-close"
+              aria-label="Cerrar"
+              disabled={finalizandoTorneo}
+              onClick={() => setModalFinalizar(false)}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+            <h3>¿Finalizar torneo?</h3>
+            <p style={{ fontSize: ".92rem", color: "var(--suave-claro)", marginBottom: "1.2rem" }}>
+              ¿Estás seguro de que querés marcar el torneo <strong>&ldquo;{torneo?.nombre}&rdquo;</strong> como finalizado?
+            </p>
+            <div
+              style={{
+                background: "var(--offwhite)",
+                border: "1px solid var(--gris)",
+                borderRadius: "8px",
+                padding: ".75rem .9rem",
+                fontSize: ".83rem",
+                color: "var(--carbon)",
+                marginBottom: "1.25rem",
+                lineHeight: "1.4",
+              }}
+            >
+              <strong>Atención:</strong> Esta acción es definitiva e irreversible. No se podrán cargar más resultados, se cerrarán los pronósticos y solicitudes pendientes, y el torneo quedará archivado como terminado.
+            </div>
+
+            <MensajeError mensaje={errorFinalizar} />
+
+            <div className="modal-form-actions">
+              <button
+                type="button"
+                className="btn btn-outline-dark"
+                disabled={finalizandoTorneo}
+                onClick={() => setModalFinalizar(false)}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger"
+                disabled={finalizandoTorneo}
+                onClick={confirmarFinalizarTorneo}
+              >
+                {finalizandoTorneo ? "Finalizando..." : "Sí, finalizar torneo"}
               </button>
             </div>
           </div>

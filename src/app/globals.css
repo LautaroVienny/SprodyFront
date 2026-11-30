@@ -556,7 +556,8 @@ button.bo-nav-logout {
 .bo-table-action { text-align: right; }
 
 .btn-dark.btn-sm,
-.btn-outline-dark.btn-sm {
+.btn-outline-dark.btn-sm,
+.btn-danger.btn-sm {
   min-height: 34px;
   padding: 0 .9rem;
   font-size: .78rem;

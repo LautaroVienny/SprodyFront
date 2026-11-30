@@ -134,14 +134,7 @@ export default function NuevoTorneoPage() {
         }),
       });
 
-      if (res?.id) {
-        try {
-          localStorage.setItem(`torneo_cierre_${res.id}`, cierre);
-        } catch (e) {
-          console.error("Error al guardar config de cierre:", e);
-        }
-      }
-
+      // Torneo creado con éxito en backend
       router.push("/backoffice/torneos?creado=1");
     } catch (err) {
       // 400 con errores por campo: el de costo/alias va debajo de su input; el resto arriba.

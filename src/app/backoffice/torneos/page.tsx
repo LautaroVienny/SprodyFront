@@ -86,7 +86,7 @@ function TorneosContenido() {
         id: t.id,
         nombre: t.nombre,
         deporte: t.deporteNombre,
-        estado: "En curso",
+        estado: (t.estado === "finalizado" ? "Finalizado" : "En curso") as EstadoTorneo,
         publico: t.visibilidad === "publico",
         jugadores: t.cantidadParticipantes,
         pozo: t.visibilidad === "privado" ? calcularPozo(t.costoInscripcion, t.cantidadParticipantes) : "$0",
@@ -218,6 +218,10 @@ function TorneosContenido() {
 
   function abrirEditar(t: Torneo, e: React.MouseEvent) {
     e.stopPropagation();
+    if (t.estado === "Finalizado") {
+      toast.error("No se puede editar un torneo finalizado.");
+      return;
+    }
     setTorneoEditando(t);
     setNombre(t.nombre);
     setDeporte(t.deporte);
@@ -226,12 +230,7 @@ function TorneosContenido() {
     setDeporteIdEdit(actual?.deporteId || deportes.find((d) => d.nombre === t.deporte)?.id || "");
     setPlantillaIdEdit(actual?.plantillaId ?? "");
     setVisibilidad(t.publico ?? true ? "publico" : "privado");
-    let cierreGuardado = "30 min antes del arranque";
-    try {
-      const cfg = localStorage.getItem(`torneo_cierre_${t.id}`);
-      if (cfg) cierreGuardado = cfg;
-    } catch {}
-    setCierre(cierreGuardado);
+    setCierre("30 min antes del arranque");
     setPremios(
       t.cantidadGanadores === 3
         ? "Primero, segundo y tercero"
@@ -312,11 +311,6 @@ function TorneosContenido() {
         cambios.plantillaId = plantillaIdEdit || null;
       }
       await apiActualizarTorneo(torneoEditando.id, cambios);
-      try {
-        localStorage.setItem(`torneo_cierre_${torneoEditando.id}`, cierre);
-      } catch (e) {
-        console.error("Error al guardar config de cierre:", e);
-      }
       await cargarTorneos();
     } else {
       // Actualizamos el estado de la vista para reflejar los cambios en pantalla (torneos mock)
@@ -487,8 +481,9 @@ function TorneosContenido() {
                                 <button
                                   type="button"
                                   className="bo-icon-btn"
-                                  aria-label={`Editar torneo ${t.nombre}`}
-                                  title="Editar torneo"
+                                  aria-label={t.estado === "Finalizado" ? `El torneo ${t.nombre} está finalizado y no se puede editar` : `Editar torneo ${t.nombre}`}
+                                  title={t.estado === "Finalizado" ? "Torneo finalizado (no editable)" : "Editar torneo"}
+                                  disabled={t.estado === "Finalizado"}
                                   onClick={(e) => abrirEditar(t, e)}
                                 >
                                   <EditIcon />
