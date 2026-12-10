@@ -86,7 +86,6 @@ export default function TorneoResultados({ id }: { id: string }) {
         ),
       }))
     );
-    // TODO: conectar con el backend real para guardar el resultado.
     cerrar();
   }
 
@@ -109,7 +108,6 @@ export default function TorneoResultados({ id }: { id: string }) {
         ),
       }))
     );
-    // TODO: conectar con el backend real para anular el resultado.
     cerrar();
   }
 

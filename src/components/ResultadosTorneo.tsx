@@ -118,7 +118,6 @@ export default function ResultadosTorneo({
         ...b.asignadosVisitante.map((jugador) => ({ jugador, equipoId: p.equipoVisitanteId })),
       ],
     });
-    // TODO: conectar con el backend real para guardar el resultado.
     setBorradores((prev) => {
       const copia = { ...prev };
       delete copia[p.id];

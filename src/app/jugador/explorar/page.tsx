@@ -39,8 +39,8 @@ export default function ExplorarTorneosPage() {
         ]);
         setTorneos(resPublicos.data);
         setMisTorneosIds(resMios.data.map((t) => t.id));
-      } catch (err: any) {
-        setError(err.message || "Error al cargar los torneos");
+      } catch (err: unknown) {
+        setError(err instanceof Error ? err.message : "Error al cargar los torneos");
       } finally {
         setCargando(false);
       }

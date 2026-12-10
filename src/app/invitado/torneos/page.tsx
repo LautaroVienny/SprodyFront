@@ -24,8 +24,8 @@ export default function InvitadoTorneosPage() {
         setError(null);
         const res = await apiListarTorneos({ tipo: "publico", limit: 50 });
         setTorneos(res.data);
-      } catch (err: any) {
-        setError(err.message || "Error al cargar torneos");
+      } catch (err: unknown) {
+        setError(err instanceof Error ? err.message : "Error al cargar torneos");
       } finally {
         setCargando(false);
       }

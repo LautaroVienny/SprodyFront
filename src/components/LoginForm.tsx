@@ -214,8 +214,8 @@ export default function LoginForm() {
 
       // 4. Redirigimos a la pantalla del rol correspondiente
       router.push(rutaInicial(rol));
-    } catch (err: any) {
-      setLoginError(err.message || "Usuario o contraseña incorrectos.");
+    } catch (err: unknown) {
+      setLoginError(err instanceof Error ? err.message : "Usuario o contraseña incorrectos.");
     } finally {
       setLoading(false);
     }
@@ -260,9 +260,9 @@ export default function LoginForm() {
 
       // 3. Redirigimos a la pantalla de torneos del jugador
       router.push("/jugador");
-    } catch (err: any) {
+    } catch (err: unknown) {
       // Si el email ya está en uso u otro error del backend
-      setRegErrors({ email: err.message || "Error al registrarse" });
+      setRegErrors({ email: err instanceof Error ? err.message : "Error al registrarse" });
     } finally {
       setLoading(false);
     }

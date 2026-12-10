@@ -104,8 +104,8 @@ function TorneosContenido() {
           res.data.map((t) => [t.id, { deporteId: t.deporteId ?? "", plantillaId: t.plantillaId ?? "" }]),
         ),
       );
-    } catch (err: any) {
-      setErrorCarga(err.message || "Error al cargar los torneos");
+    } catch (err: unknown) {
+      setErrorCarga(err instanceof Error ? err.message : "Error al cargar los torneos");
     } finally {
       setCargando(false);
     }
@@ -210,9 +210,8 @@ function TorneosContenido() {
 
       await navigator.clipboard.writeText(link);
       toast.exito(`Link de invitación copiado: ${t.nombre}`);
-    } catch (err: any) {
+    } catch (err: unknown) {
       toast.error(mensajeDeError(err, "No se pudo generar el link"));
-    } finally {
     }
   }
 

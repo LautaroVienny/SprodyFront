@@ -241,7 +241,7 @@ export async function apiCrearTorneo(datos: CrearTorneoPayload): Promise<TorneoC
   const data = await res.json();
   if (!res.ok) {
     // Si el backend devuelve un arreglo de errores o un mensaje simple
-    const msg = data.errors ? data.errors.map((e: any) => e.message).join(", ") : data.message;
+    const msg = data.errors ? data.errors.map((e: { message: string }) => e.message).join(", ") : data.message;
     // ApiError conserva `datos.errors[{ field, message }]` para mostrar cada error en su campo.
     throw new ApiError(msg || "Error al crear el torneo", res.status, data);
   }
@@ -293,7 +293,7 @@ export async function apiActualizarTorneo(
 
   const data = await res.json();
   if (!res.ok) {
-    const msg = data.errors ? data.errors.map((e: any) => e.message).join(", ") : data.message;
+    const msg = data.errors ? data.errors.map((e: { message: string }) => e.message).join(", ") : data.message;
     throw new ApiError(msg || "Error al actualizar el torneo", res.status, data);
   }
 
@@ -347,7 +347,7 @@ export async function apiUnirseTorneo(torneoId: string): Promise<RespuestaUnirse
   });
   const data = await res.json();
   if (!res.ok) {
-    const msg = data.errors ? data.errors.map((e: any) => e.message).join(", ") : data.message;
+    const msg = data.errors ? data.errors.map((e: { message: string }) => e.message).join(", ") : data.message;
     throw new Error(msg || "Error al unirse al torneo");
   }
   return data;
@@ -479,7 +479,7 @@ export async function apiAsignarSupervisor(
   });
   const data = await res.json();
   if (!res.ok) {
-    const msg = data.errors ? data.errors.map((e: any) => e.message).join(", ") : data.message;
+    const msg = data.errors ? data.errors.map((e: { message: string }) => e.message).join(", ") : data.message;
     throw new Error(msg || "Error al asignar supervisor");
   }
   return data;

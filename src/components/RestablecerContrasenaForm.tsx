@@ -67,8 +67,8 @@ export default function RestablecerContrasenaForm({ token }: { token: string }) 
       });
 
       setListo(true);
-    } catch (err: any) {
-      setServerError(err.message || "El link para cambiar la contraseña no es válido o ya venció.");
+    } catch (err: unknown) {
+      setServerError(err instanceof Error ? err.message : "El link para cambiar la contraseña no es válido o ya venció.");
     } finally {
       setLoading(false);
     }

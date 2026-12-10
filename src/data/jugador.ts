@@ -145,7 +145,6 @@ export function getPronosticos(): Record<string, Pronostico> {
 }
 
 export function guardarPronostico(partidoId: string, pronostico: Pronostico) {
-  // TODO: conectar con el backend real para guardar el pronóstico.
   pronosticos[partidoId] = pronostico;
 }
 

@@ -57,8 +57,8 @@ export default function MisTorneosPage() {
         // Pedimos los torneos donde el usuario está inscripto (soloMisTorneos=true)
         const res = await apiListarTorneos({ soloMisTorneos: true, limit: 50 });
         setTorneos(res.data);
-      } catch (err: any) {
-        setError(err.message || "Error al cargar tus torneos");
+      } catch (err: unknown) {
+        setError(err instanceof Error ? err.message : "Error al cargar tus torneos");
       } finally {
         setCargando(false);
       }

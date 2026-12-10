@@ -58,7 +58,7 @@ export default function InscripcionesPendientes({
     if (esUUID) {
       try {
         await apiAceptarSolicitud(i.id);
-      } catch (err: any) {
+      } catch (err: unknown) {
         toast.error(mensajeDeError(err, "Error al aceptar solicitud"));
         return;
       }
@@ -76,7 +76,7 @@ export default function InscripcionesPendientes({
     if (esUUID) {
       try {
         await apiRechazarSolicitud(i.id);
-      } catch (err: any) {
+      } catch (err: unknown) {
         setErrorRechazo(mensajeDeError(err, "Error al rechazar solicitud"));
         setRechazando(false);
         return;

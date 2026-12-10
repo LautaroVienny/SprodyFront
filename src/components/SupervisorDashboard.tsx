@@ -23,8 +23,8 @@ export default function SupervisorDashboard() {
         setError(null);
         const res = await apiListarTorneos({ soloMisTorneos: true, limit: 50 });
         setTorneos(res.data);
-      } catch (err: any) {
-        setError(err.message || "Error al cargar los torneos");
+      } catch (err: unknown) {
+        setError(err instanceof Error ? err.message : "Error al cargar los torneos");
       } finally {
         setCargando(false);
       }

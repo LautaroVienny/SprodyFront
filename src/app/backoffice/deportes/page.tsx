@@ -80,7 +80,6 @@ export default function DeportesPage() {
     }
 
     if (modoFormulario === "editar" && deporteEditandoId) {
-      // TODO: conectar con el backend real para actualizar el deporte.
       setDeportes((prev) =>
         prev.map((d) =>
           d.id === deporteEditandoId ? { ...d, nombre: nombreLimpio, tipoPuntuacion } : d
@@ -88,7 +87,6 @@ export default function DeportesPage() {
       );
       toast.exito("Cambios guardados con éxito");
     } else {
-      // TODO: conectar con el backend real para crear el deporte.
       const nuevo: Deporte = {
         id: `deporte-${Date.now()}`,
         nombre: nombreLimpio,

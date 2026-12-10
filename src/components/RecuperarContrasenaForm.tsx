@@ -34,8 +34,8 @@ export default function RecuperarContrasenaForm() {
     try {
       await apiForgotPassword({ email: limpio });
       setEnviado(true);
-    } catch (err: any) {
-      setError(err.message || "Hubo un error al procesar tu solicitud.");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Hubo un error al procesar tu solicitud.");
     } finally {
       setLoading(false);
     }
