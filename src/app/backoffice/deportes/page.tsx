@@ -1,29 +1,57 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import BackofficeHeader from "@/components/BackofficeHeader";
 import Paginacion from "@/components/Paginacion";
 import { CloseIcon, EditIcon, PlusIcon, TrashIcon } from "@/components/BackofficeIcons";
 import {
-  DEPORTES,
   TIPOS_PUNTUACION,
   torneosActivosDe,
   torneosAsociadosDe,
   type Deporte,
   type TipoPuntuacion,
 } from "@/data/deportes";
+import {
+  apiCrearDeporte,
+  apiEditarDeporte,
+  apiEliminarDeporte,
+  apiListarDeportes,
+  apiListarDeportesAdmin,
+} from "@/lib/api";
 import { useToast } from "@/components/feedback/FeedbackProvider";
 import { sanitizarTexto, MAX_LONGITUD_NOMBRE_DEPORTE } from "@/lib/validaciones";
 
 type ModoFormulario = "nuevo" | "editar";
 
 export default function DeportesPage() {
-  const [deportes, setDeportes] = useState<Deporte[]>(DEPORTES);
+  const [deportes, setDeportes] = useState<Deporte[]>([]);
   const [deporteAEliminar, setDeporteAEliminar] = useState<Deporte | null>(null);
   const [bloqueoEliminarMsg, setBloqueoEliminarMsg] = useState("");
   const toast = useToast();
   const [paginaActual, setPaginaActual] = useState(1);
   const DEPORTES_POR_PAGINA = 10;
+
+  useEffect(() => {
+    let cancelado = false;
+    (async () => {
+      try {
+        const lista = await apiListarDeportesAdmin().catch(() => apiListarDeportes());
+        if (cancelado) return;
+        setDeportes(
+          lista.map((d) => ({
+            id: d.id,
+            nombre: d.nombre,
+            tipoPuntuacion: "Clásica",
+          }))
+        );
+      } catch {
+        // Si falla la carga inicial, queda vacío
+      }
+    })();
+    return () => {
+      cancelado = true;
+    };
+  }, []);
 
   // El toast flotante desaparece solo a los 3 segundos
 
@@ -62,7 +90,7 @@ export default function DeportesPage() {
     setError("");
   }
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const nombreLimpio = sanitizarTexto(nombre, MAX_LONGITUD_NOMBRE_DEPORTE);
 
@@ -79,23 +107,31 @@ export default function DeportesPage() {
       return;
     }
 
-    if (modoFormulario === "editar" && deporteEditandoId) {
-      setDeportes((prev) =>
-        prev.map((d) =>
-          d.id === deporteEditandoId ? { ...d, nombre: nombreLimpio, tipoPuntuacion } : d
-        )
-      );
-      toast.exito("Cambios guardados con éxito");
-    } else {
-      const nuevo: Deporte = {
-        id: `deporte-${Date.now()}`,
-        nombre: nombreLimpio,
-        tipoPuntuacion,
-      };
-      setDeportes((prev) => [...prev, nuevo]);
-      toast.exito("Deporte creado con éxito");
+    try {
+      if (modoFormulario === "editar" && deporteEditandoId) {
+        const actualizado = await apiEditarDeporte(deporteEditandoId, { nombre: nombreLimpio });
+        setDeportes((prev) =>
+          prev.map((d) =>
+            d.id === deporteEditandoId
+              ? { ...d, nombre: actualizado.nombre ?? nombreLimpio, tipoPuntuacion }
+              : d
+          )
+        );
+        toast.exito("Cambios guardados con éxito");
+      } else {
+        const creado = await apiCrearDeporte({ nombre: nombreLimpio, tipoMarcador: "goles" });
+        const nuevo: Deporte = {
+          id: creado.id,
+          nombre: creado.nombre ?? nombreLimpio,
+          tipoPuntuacion,
+        };
+        setDeportes((prev) => [...prev, nuevo]);
+        toast.exito("Deporte creado con éxito");
+      }
+      cerrarFormulario();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Error al guardar el deporte");
     }
-    cerrarFormulario();
   }
 
   function intentarEliminarDeporte(d: Deporte) {
@@ -111,11 +147,18 @@ export default function DeportesPage() {
     setDeporteAEliminar(d);
   }
 
-  function confirmarEliminar() {
+  async function confirmarEliminar() {
     if (!deporteAEliminar) return;
-    setDeportes((prev) => prev.filter((x) => x.id !== deporteAEliminar.id));
-    toast.exito(`Se eliminó el deporte ${deporteAEliminar.nombre}`);
-    setDeporteAEliminar(null);
+    try {
+      await apiEliminarDeporte(deporteAEliminar.id);
+      setDeportes((prev) => prev.filter((x) => x.id !== deporteAEliminar.id));
+      toast.exito(`Se eliminó el deporte ${deporteAEliminar.nombre}`);
+      setDeporteAEliminar(null);
+    } catch (err) {
+      setBloqueoEliminarMsg(
+        err instanceof Error ? err.message : "No se pudo eliminar el deporte."
+      );
+    }
   }
 
   return (

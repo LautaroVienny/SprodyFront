@@ -218,6 +218,53 @@ export async function apiListarDeportes(): Promise<DeporteResponse[]> {
   return res.json();
 }
 
+export async function apiListarDeportesAdmin(): Promise<(DeporteResponse & { activo?: boolean })[]> {
+  const res = await fetchConSesion(`${API_URL}/deportes/admin`, { credentials: "include" });
+  if (!res.ok) throw new Error("No se pudieron cargar los deportes");
+  return res.json();
+}
+
+export async function apiCrearDeporte(body: {
+  nombre: string;
+  tipoMarcador: "goles" | "puntos" | "sets";
+}): Promise<DeporteResponse> {
+  const res = await fetchConSesion(`${API_URL}/deportes`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || "No se pudo crear el deporte");
+  return data;
+}
+
+export async function apiEditarDeporte(
+  id: string,
+  body: { nombre?: string; tipoMarcador?: "goles" | "puntos" | "sets"; activo?: boolean }
+): Promise<DeporteResponse> {
+  const res = await fetchConSesion(`${API_URL}/deportes/${id}`, {
+    method: "PATCH",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || "No se pudo actualizar el deporte");
+  return data;
+}
+
+export async function apiEliminarDeporte(id: string): Promise<void> {
+  const res = await fetchConSesion(`${API_URL}/deportes/${id}`, {
+    method: "DELETE",
+    credentials: "include",
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.message || "No se pudo eliminar el deporte");
+  }
+}
+
 // Plantillas de puntuación visibles para el usuario (solo ADMIN/SADMIN).
 export async function apiListarPlantillas(deporteId?: string): Promise<PlantillaResponse[]> {
   const query = deporteId ? `?deporteId=${encodeURIComponent(deporteId)}` : "";
