@@ -65,6 +65,26 @@ Aplicación web para la gestión integral de torneos deportivos, desarrollada co
 
 ---
 
+## 📸 Capturas
+
+### Landing Page
+![Landing Page](./docs/screenshots/Landingpage.png)
+
+### Inicio de sesión
+![Login](./docs/screenshots/Login.png)
+
+### Registro
+![Registro](./docs/screenshots/Registro.png)
+
+---
+
+## 📄 Documentación
+
+- [Manual de Instalación](./docs/Manual%20de%20Instalaci%C3%B3n%20-%20Sprody.pdf)
+- [Anexo Técnico](./docs/Anexo%20T%C3%A9cnico%20-%20Sprody.pdf)
+
+---
+
 ## 👥 Equipo de desarrollo
 
 - **Lautaro Vienny** 
