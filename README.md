@@ -1,18 +1,73 @@
-# Sprody 
+# 🏆 Sprody — Frontend
 
-## Feedback al usuario
+Aplicación web para la gestión integral de torneos deportivos, desarrollada como proyecto académico para la materia **Proyecto de Desarrollo** (3.º año — Analista en Informática, UNSAdA).
 
-Todo el feedback pasa por `src/components/feedback/FeedbackProvider.tsx`, que ya está montado en el layout. ESLint bloquea `alert`, `confirm` y `prompt`.
+![Next.js](https://img.shields.io/badge/Next.js-000000?style=for-the-badge&logo=nextdotjs&logoColor=white)
+![React](https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
 
-| Situación | Qué usar |
-|---|---|
-| Resultado de una acción que ya terminó (guardado, error al guardar algo fuera de un modal) | `const toast = useToast();` y `toast.exito(...)`, `toast.error(mensajeDeError(err))` o `toast.info(...)` |
-| Error mientras un modal o formulario sigue abierto | `const [error, setError] = useErrorModal(itemAbierto);` y `<MensajeError mensaje={error} />` dentro del modal |
-| Confirmar algo destructivo | `const confirmar = useConfirm();` y `if (!(await confirmar({ titulo, mensaje, peligroso: true }))) return;` |
+---
 
-- `useErrorModal` limpia el error cada vez que cambia lo que está abierto, así no queda un error viejo al volver a abrir el modal.
-- `mensajeDeError(err, porDefecto)` convierte cualquier `catch` en un texto para mostrar.
-- **Error al cargar una pantalla o tabla:** clase `bo-load-error` con `role="alert"`. En una tabla, el `role` va en un `<span>` dentro de la celda.
-- **Estado que queda a la vista** (por ejemplo "solicitud pendiente"): `<p className="bo-info-note" role="status">`. No se suma un toast, para no avisar dos veces.
-- **Error de un campo:** `<p className="bo-field-error">` y `aria-invalid` en el input. En las pantallas de login, que tienen fondo oscuro, se usa `login-field-error`.
-- **Colores:** nunca escribir el hex. Usar `--error`, `--error-fuerte`, `--error-claro` (sobre fondo oscuro), `--error-fondo` y `--exito`.
+## ✨ Características principales
+
+- **Vistas diferenciadas por rol:**
+  - **Backoffice:** administración general de torneos, usuarios y configuración.
+  - **Supervisor:** seguimiento y gestión operativa de competencias.
+  - **Jugador:** consulta de fixture, resultados y perfil.
+  - **Invitado:** acceso público a información de torneos.
+- **Autenticación y seguridad:** flujos completos de inicio de sesión, registro, manejo de sesión mediante cookies `HttpOnly` y recuperación de contraseña.
+- **Integración con API REST:** comunicación con el backend en NestJS.
+
+---
+
+## 🛠️ Stack tecnológico
+
+| Categoría | Tecnología |
+| :--- | :--- |
+| Framework | Next.js |
+| Librería UI | React |
+| Lenguaje | TypeScript |
+| Control de versiones | Git & GitHub |
+
+---
+
+## 🚀 Instalación y ejecución local
+
+### Prerrequisitos
+- Node.js (v18 o superior)
+- npm o yarn
+- Backend de Sprody en ejecución
+
+### Pasos
+
+1. **Clonar el repositorio**
+   ```bash
+   git clone https://github.com/LautaroVienny/SprodyFront.git
+   cd SprodyFront
+   ```
+
+2. **Instalar dependencias**
+   ```bash
+   npm install
+   ```
+
+3. **Configurar variables de entorno**
+   Crear un archivo `.env.local` en la raíz del proyecto:
+   ```env
+   NEXT_PUBLIC_API_URL=http://localhost:3000
+   ```
+
+4. **Ejecutar en modo desarrollo**
+   ```bash
+   npm run dev
+   ```
+   La aplicación estará disponible en `http://localhost:3000` (o el puerto configurado).
+
+---
+
+## 👥 Equipo de desarrollo
+
+- **Lautaro Vienny** 
+- **Germán Campodónico**
+- **Morena Calderón**
+- **Catalina Palpebra**
